@@ -1,6 +1,6 @@
 # Contributing
 
-Use Go 1.27.3 or newer, with the latest security fixes for your Go release.
+Use Go 1.27.4 or newer, with the latest security fixes for your Go release.
 From a checkout, run:
 
 ```bash
@@ -8,7 +8,7 @@ go test -race -shuffle=on ./...
 go vet ./...
 golangci-lint run ./...
 go run github.com/securego/gosec/v2/cmd/gosec@v2.30.0 -exclude-dir=.agents ./...
-go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 go mod tidy -diff
 ```
 
@@ -41,6 +41,12 @@ comments for exported symbols; avoid comments that only restate the code.
    Confirm both tests pass rather than skip. They must use the installed `fzf`
    and validate the installed `tsh` with no extra trust configuration, stopping
    before reading credentials.
+
+   For changes to the `tsh` prompt exchange, run the regression tests on
+   both platforms. Check a local password-and-OTP login with an older client
+   and a current client in disposable Teleport clusters of matching versions.
+   Use a synthetic user and verify its identity with `tsh status` after login.
+   Keep the prompt text and any leading terminal queries in the test fixtures.
 2. Build release binaries with a supported, patched Go toolchain. Check each
    binary's toolchain with `go version -m /path/to/binary`; changing `go.mod`
    or updating your local compiler does not repair existing binaries.

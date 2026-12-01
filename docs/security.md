@@ -15,6 +15,9 @@ encoders are rejected without including the secret in the error.
 Configuration and KeePass databases must be regular files. Configuration
 symlinks are rejected; a KeePass database may be reached through a symlink.
 Special files such as named pipes are rejected without waiting for input.
+Open databases from a trusted source. The KeePass decoder takes key-derivation
+parameters from the file and expands its compressed content in memory. A costly
+or unusually large database can exhaust local resources before login starts.
 
 ## Selector options
 

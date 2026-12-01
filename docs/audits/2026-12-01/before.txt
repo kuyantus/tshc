@@ -1,0 +1,130 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 1930444	       145.2 ns/op	     160 B/op	       3 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   15840	     18955 ns/op	    1600 B/op	      21 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	     153	   1939553 ns/op	   15488 B/op	     201 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    4310	     70167 ns/op	   17091 B/op	     201 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     804	    369756 ns/op	         0 retained-xml-B	  201056 B/op	    3101 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  17981739 ns/op	         0 retained-xml-B	11762091 B/op	  249187 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  735676	       389.9 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  459488	       661.3 ns/op	     256 B/op	       8 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 2176918	       138.0 ns/op	     160 B/op	       3 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   15847	     18986 ns/op	    1600 B/op	      21 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	     154	   1924524 ns/op	   15488 B/op	     201 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    4190	     70067 ns/op	   17091 B/op	     201 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     778	    373914 ns/op	         0 retained-xml-B	  201073 B/op	    3102 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  18482872 ns/op	         0 retained-xml-B	11761972 B/op	  249181 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  767491	       394.1 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  465879	       662.7 ns/op	     256 B/op	       8 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 2156434	       139.4 ns/op	     160 B/op	       3 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   16012	     18754 ns/op	    1600 B/op	      21 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	     151	   1967846 ns/op	   15488 B/op	     201 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    4113	     71276 ns/op	   17091 B/op	     201 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     753	    381168 ns/op	         0 retained-xml-B	  201057 B/op	    3101 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  18565506 ns/op	         0 retained-xml-B	11761984 B/op	  249183 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  760158	       389.5 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  453289	       659.7 ns/op	     256 B/op	       8 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 2204493	       137.6 ns/op	     160 B/op	       3 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   15414	     19223 ns/op	    1600 B/op	      21 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	     154	   1928644 ns/op	   15488 B/op	     201 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    4282	     69532 ns/op	   17091 B/op	     201 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     777	    375852 ns/op	         0 retained-xml-B	  201073 B/op	    3102 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  18219306 ns/op	         0 retained-xml-B	11761950 B/op	  249181 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  755944	       392.1 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  455070	       672.8 ns/op	     256 B/op	       8 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 2164092	       138.7 ns/op	     160 B/op	       3 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   15872	     19052 ns/op	    1600 B/op	      21 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	     153	   1938687 ns/op	   15488 B/op	     201 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    4390	     70230 ns/op	   17090 B/op	     201 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     770	    380615 ns/op	         0 retained-xml-B	  201074 B/op	    3102 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  18035242 ns/op	         0 retained-xml-B	11761932 B/op	  249181 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  787332	       398.4 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  458522	       661.8 ns/op	     256 B/op	       8 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 2063599	       144.2 ns/op	     160 B/op	       3 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   15613	     19073 ns/op	    1600 B/op	      21 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	     152	   1963866 ns/op	   15523 B/op	     201 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    4269	     72245 ns/op	   17090 B/op	     201 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     757	    390753 ns/op	         0 retained-xml-B	  201057 B/op	    3101 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  18129281 ns/op	         0 retained-xml-B	11762073 B/op	  249187 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  789456	       394.1 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  437150	       665.3 ns/op	     256 B/op	       8 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 2113246	       142.4 ns/op	     160 B/op	       3 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   15518	     19129 ns/op	    1600 B/op	      21 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	     156	   1922449 ns/op	   15488 B/op	     201 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    4060	     70249 ns/op	   17092 B/op	     201 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     774	    377725 ns/op	         0 retained-xml-B	  201105 B/op	    3102 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  18170308 ns/op	         0 retained-xml-B	11761928 B/op	  249179 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  789741	       393.9 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  471422	       660.3 ns/op	     256 B/op	       8 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 2144154	       138.7 ns/op	     160 B/op	       3 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   15723	     19032 ns/op	    1600 B/op	      21 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	     152	   1953001 ns/op	   15488 B/op	     201 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    4292	     70817 ns/op	   17091 B/op	     201 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     765	    391112 ns/op	         0 retained-xml-B	  201074 B/op	    3102 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  18735706 ns/op	         0 retained-xml-B	11761924 B/op	  249181 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  752098	       388.4 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  469198	       661.9 ns/op	     256 B/op	       8 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 2099985	       144.3 ns/op	     160 B/op	       3 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   15668	     19179 ns/op	    1600 B/op	      21 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	     151	   1967798 ns/op	   15488 B/op	     201 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    4344	     69658 ns/op	   17091 B/op	     201 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     798	    378607 ns/op	         0 retained-xml-B	  201073 B/op	    3102 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  18293300 ns/op	         0 retained-xml-B	11762008 B/op	  249184 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  761758	       393.1 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  462936	       671.2 ns/op	     256 B/op	       8 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 2136916	       140.3 ns/op	     160 B/op	       3 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   15999	     18750 ns/op	    1600 B/op	      21 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	     154	   1927952 ns/op	   15488 B/op	     201 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    4330	     69524 ns/op	   17091 B/op	     201 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     787	    375324 ns/op	         0 retained-xml-B	  201073 B/op	    3102 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  18412414 ns/op	         0 retained-xml-B	11762136 B/op	  249184 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  789351	       392.4 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  445969	       658.5 ns/op	     256 B/op	       8 allocs/op
+PASS
