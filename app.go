@@ -15,6 +15,7 @@ import (
 )
 
 type loginJob struct {
+	tshPath    string
 	name       string
 	proxy      string
 	username   string
@@ -77,10 +78,45 @@ func (a application) run(ctx context.Context) error {
 		return err
 	}
 
-	tshPath, err := resolveExecutable("tsh", cfg.TSHPath, trustedGroupIDs...)
-	if err != nil {
-		return err
+	selectedTeleports := cfg.Teleports
+	if !selected.all {
+		selectedTeleports = cfg.Teleports[selected.index : selected.index+1]
 	}
+	selectedTeleports, pathErr := resolveLoginClients(selectedTeleports, cfg.TSHPath, trustedGroupIDs)
+	if len(selectedTeleports) == 0 {
+		return pathErr
+	}
+	return errors.Join(pathErr, a.login(ctx, cfg, selectedTeleports, selected.all))
+}
+
+// Validate the selected executables before opening KeePass. Never substitute
+// the default client for an invalid explicit override.
+func resolveLoginClients(teleports []teleport, defaultPath string, trustedGroupIDs []uint32) ([]teleport, error) {
+	paths := make(map[string]string)
+	selected := make([]teleport, 0, len(teleports))
+	var errs []error
+	for _, tp := range teleports {
+		configured := tp.TSHPath
+		if configured == "" {
+			configured = defaultPath
+		}
+		path, ok := paths[configured]
+		if !ok {
+			var err error
+			path, err = resolveExecutable("tsh", configured, trustedGroupIDs...)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("select tsh for %s (%s): %w", tp.Name, tp.Proxy, err))
+				continue
+			}
+			paths[configured] = path
+		}
+		tp.TSHPath = path
+		selected = append(selected, tp)
+	}
+	return selected, errors.Join(errs...)
+}
+
+func (a application) login(ctx context.Context, cfg config, selectedTeleports []teleport, all bool) error {
 	secrets := terminalSecretInput{file: a.input}
 	password, err := a.readKeePassPassword(ctx, cfg.KeePassPassword.Source, secrets, a.errorOutput)
 	if err != nil {
@@ -93,10 +129,6 @@ func (a application) run(ctx context.Context) error {
 		return err
 	}
 
-	selectedTeleports := cfg.Teleports
-	if !selected.all {
-		selectedTeleports = cfg.Teleports[selected.index : selected.index+1]
-	}
 	jobs, prepareErr := prepareLoginJobs(database, selectedTeleports)
 	lockErr := database.LockProtectedEntries()
 	if lockErr != nil {
@@ -105,7 +137,7 @@ func (a application) run(ctx context.Context) error {
 		}
 		return errors.Join(prepareErr, fmt.Errorf("lock protected KeePass entries: %w", lockErr))
 	}
-	if prepareErr != nil && !selected.all {
+	if prepareErr != nil && !all {
 		return prepareErr
 	}
 
@@ -113,10 +145,9 @@ func (a application) run(ctx context.Context) error {
 		input:          secrets,
 		statusOutput:   a.output,
 		terminalOutput: a.errorOutput,
-		tshPath:        tshPath,
 		timeout:        cfg.loginTimeout(),
 	}
-	loginErr := runner.loginJobs(ctx, jobs, selected.all)
+	loginErr := runner.loginJobs(ctx, jobs, all)
 	return errors.Join(prepareErr, loginErr)
 }
 
@@ -124,9 +155,10 @@ func (a application) run(ctx context.Context) error {
 // Successful jobs may accompany an error; callers must clear every returned job.
 func prepareLoginJobs(database *gokeepasslib.Database, teleports []teleport) ([]loginJob, error) {
 	jobs := make([]loginJob, 0, len(teleports))
+	resolver := newEntryResolver(database, teleports)
 	var errs []error
 	for _, tp := range teleports {
-		job, err := prepareLoginJob(database, tp)
+		job, err := resolver.prepareLoginJob(tp)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("prepare %s (%s): %w", tp.Name, tp.Proxy, err))
 			continue
@@ -136,8 +168,8 @@ func prepareLoginJobs(database *gokeepasslib.Database, teleports []teleport) ([]
 	return jobs, errors.Join(errs...)
 }
 
-func prepareLoginJob(database *gokeepasslib.Database, tp teleport) (loginJob, error) {
-	entry, err := findEntry(database, tp.KeePassEntry)
+func (r entryResolver) prepareLoginJob(tp teleport) (loginJob, error) {
+	entry, err := r.findEntry(tp.KeePassEntry)
 	if err != nil {
 		return loginJob{}, err
 	}
@@ -158,6 +190,7 @@ func prepareLoginJob(database *gokeepasslib.Database, tp teleport) (loginJob, er
 	}
 
 	job := loginJob{
+		tshPath:    tp.TSHPath,
 		name:       tp.Name,
 		proxy:      tp.Proxy,
 		username:   username,
@@ -181,7 +214,6 @@ type loginRunner struct {
 	statusOutput   io.Writer
 	terminalOutput io.Writer
 	compactStatus  bool
-	tshPath        string
 	timeout        time.Duration
 	login          func(context.Context, *loginJob) error
 }

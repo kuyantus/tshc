@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -254,6 +255,17 @@ teleports:
 			wantError: "tsh_path must be an absolute path",
 		},
 		{
+			name: "rejects relative cluster client path",
+			yaml: `keepass_db: /tmp/passwords.kdbx
+teleports:
+  - name: production
+    proxy: teleport.example.com
+    keepass_entry: Teleport/production
+    tsh_path: bin/tsh
+`,
+			wantError: "teleports[0]: tsh_path must be an absolute path",
+		},
+		{
 			name: "rejects multiple documents",
 			yaml: `keepass_db: /tmp/passwords.kdbx
 teleports:
@@ -324,14 +336,17 @@ func TestEnsurePrivateDirRejectsSymlink(t *testing.T) {
 	}
 }
 
-func TestWriteFileExclusive(t *testing.T) {
+func TestInstallInitialConfig(t *testing.T) {
 	t.Parallel()
 
 	directory := t.TempDir()
 	destination := filepath.Join(directory, "destination.yaml")
 
-	if err := writeFileExclusive(destination, []byte("content")); err != nil {
-		t.Fatalf("writeFileExclusive() error = %v", err)
+	if created, err := installInitialConfig(destination, []byte("content")); !created || err != nil {
+		t.Fatalf("initial install = %v, %v", created, err)
+	}
+	if created, err := installInitialConfig(destination, []byte("replacement")); created || err != nil {
+		t.Fatalf("second install = %v, %v", created, err)
 	}
 	content, err := os.ReadFile(destination) // #nosec G304 -- destination is inside t.TempDir and created by the test.
 	if err != nil {
@@ -347,7 +362,47 @@ func TestWriteFileExclusive(t *testing.T) {
 	if got := info.Mode().Perm(); got != 0o600 {
 		t.Errorf("destination permissions = %o, want 600", got)
 	}
-	if err := writeFileExclusive(destination, []byte("replacement")); err == nil {
-		t.Fatal("second write succeeded, want exclusive-create error")
+}
+
+func TestEnsureConfigConcurrentFirstRun(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	const workers = 24
+	type result struct {
+		created bool
+		data    []byte
+		err     error
+	}
+	start := make(chan struct{})
+	results := make(chan result, workers)
+	for range workers {
+		go func() {
+			<-start
+			path, created, err := ensureConfig(home, io.Discard)
+			var data []byte
+			if err == nil {
+				data, err = os.ReadFile(path) // #nosec G304 -- ensureConfig returns a path under the test home.
+			}
+			results <- result{created, data, err}
+		}()
+	}
+	close(start)
+	creators := 0
+	for range workers {
+		got := <-results
+		if got.err != nil || !bytes.Equal(got.data, defaultConfig) {
+			t.Errorf("incomplete config after concurrent startup (bytes=%d, err=%v)", len(got.data), got.err)
+		}
+		if got.created {
+			creators++
+		}
+	}
+	if creators != 1 {
+		t.Errorf("got %d successful initial installs, want 1", creators)
+	}
+	entries, err := os.ReadDir(filepath.Join(home, configDirName))
+	if err != nil || len(entries) != 1 || entries[0].Name() != configFileName {
+		t.Errorf("config directory after startup = %v, %v", entries, err)
 	}
 }

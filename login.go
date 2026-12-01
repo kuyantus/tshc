@@ -34,7 +34,7 @@ func (r loginRunner) loginOne(ctx context.Context, job *loginJob) error {
 
 	args := []string{"login", "--proxy=" + job.proxy, "--user=" + job.username}
 	args = append(args, job.tshArgs...)
-	command := exec.CommandContext(ctx, r.tshPath, args...) // #nosec G204 -- tshPath is resolved and validated; arguments are passed without a shell.
+	command := exec.CommandContext(ctx, job.tshPath, args...) // #nosec G204 -- tshPath is resolved and validated; arguments are passed without a shell.
 	command.Cancel = func() error {
 		if command.Process == nil {
 			return nil
@@ -51,8 +51,7 @@ func (r loginRunner) loginOne(ctx context.Context, job *loginJob) error {
 	if err != nil {
 		return fmt.Errorf("start tsh: %w", err)
 	}
-	restoreEcho, err := disableTerminalEcho(int(terminal.Fd()))
-	if err != nil {
+	if err := disablePTYEcho(terminal); err != nil {
 		cancel()
 		_ = terminal.Close()
 		_ = command.Wait()
@@ -89,7 +88,6 @@ func (r loginRunner) loginOne(ctx context.Context, job *loginJob) error {
 	if !closeOnCancel() {
 		<-closedOnCancel
 	}
-	restoreErr := restoreEcho()
 	closeErr := terminal.Close()
 	waitErr := command.Wait()
 
@@ -99,9 +97,6 @@ func (r loginRunner) loginOne(ctx context.Context, job *loginJob) error {
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
 	}
-	if restoreErr != nil && !errors.Is(restoreErr, os.ErrClosed) {
-		return fmt.Errorf("restore tsh terminal echo: %w", restoreErr)
-	}
 	if closeErr != nil && !errors.Is(closeErr, io.EOF) && !errors.Is(closeErr, os.ErrClosed) {
 		return fmt.Errorf("close tsh terminal: %w", closeErr)
 	}
@@ -109,6 +104,23 @@ func (r loginRunner) loginOne(ctx context.Context, job *loginJob) error {
 		return fmt.Errorf("tsh exited unsuccessfully: %w", waitErr)
 	}
 	return nil
+}
+
+// This PTY belongs to the child. Closing it ends its lifetime, so its echo
+// settings need no restoration. Control keeps the descriptor valid if the
+// cancellation callback closes the file while a prompt is being handled.
+func disablePTYEcho(file *os.File) error {
+	conn, err := file.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var echoErr error
+	if err := conn.Control(func(fd uintptr) {
+		_, echoErr = disableTerminalEcho(int(fd))
+	}); err != nil {
+		return err
+	}
+	return echoErr
 }
 
 func (j *loginJob) readTOTP(ctx context.Context, input secretInput, output io.Writer) ([]byte, error) {
@@ -200,8 +212,12 @@ func exchangePrompts(
 				if err != nil {
 					return err
 				}
-				if file, ok := terminal.(interface{ Fd() uintptr }); ok {
-					if _, err := disableTerminalEcho(int(file.Fd())); err != nil {
+				if err := ctx.Err(); err != nil {
+					clear(value)
+					return err
+				}
+				if file, ok := terminal.(*os.File); ok {
+					if err := disablePTYEcho(file); err != nil {
 						clear(value)
 						return fmt.Errorf("disable tsh terminal echo before answering prompt: %w", err)
 					}
@@ -259,8 +275,15 @@ func detectPromptSuffix(buffer []byte) (promptKind, int, bool) {
 	}
 
 	start := bytes.LastIndexAny(buffer[:end], "\r\n") + 1
-	line := bytes.TrimSpace(buffer[start:end])
+	line := trimPromptQueries(bytes.TrimSpace(buffer[start:end]))
 	if !bytes.HasSuffix(line, []byte(":")) {
+		// tsh offers OTP alongside a security key on a complete line, without
+		// the colon used for OTP-only prompts. A key-only prompt needs no reply.
+		if bytes.ContainsAny(buffer[end:], "\r\n") &&
+			(bytes.EqualFold(line, []byte("Tap any security key or enter a code from a OTP device")) ||
+				bytes.EqualFold(line, []byte("Tap any *registered* security key or enter a code from a *registered* OTP device"))) {
+			return promptTOTP, start, true
+		}
 		return 0, 0, false
 	}
 	for _, prompt := range passwordPrompts {
@@ -274,6 +297,23 @@ func detectPromptSuffix(buffer []byte) (promptKind, int, bool) {
 		}
 	}
 	return 0, 0, false
+}
+
+// Recent tsh clients query the background color and cursor position before
+// their first prompt. Only consume these nonprinting prefixes at line start.
+func trimPromptQueries(line []byte) []byte {
+	for {
+		switch {
+		case bytes.HasPrefix(line, []byte("\x1b]11;?\x1b\\")):
+			line = line[len("\x1b]11;?\x1b\\"):]
+		case bytes.HasPrefix(line, []byte("\x1b]11;?\a")):
+			line = line[len("\x1b]11;?\a"):]
+		case bytes.HasPrefix(line, []byte("\x1b[6n")):
+			line = line[len("\x1b[6n"):]
+		default:
+			return line
+		}
+	}
 }
 
 func hasPrefixFold(value, prefix []byte) bool {

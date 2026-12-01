@@ -207,7 +207,7 @@ func TestOpenKeePass(t *testing.T) {
 	if database.Credentials != nil {
 		t.Fatal("openKeePass() retained the database credentials")
 	}
-	opened, err := findEntry(database, "production")
+	opened, err := (entryResolver{database: database}).findEntry("production")
 	if err != nil {
 		t.Fatalf("findEntry() error = %v", err)
 	}
@@ -272,7 +272,7 @@ func TestOpenKeePassDiscardsDecryptedPayload(t *testing.T) {
 			if len(opened.Content.RawData) != 0 {
 				t.Errorf("retained %d bytes of decrypted database payload", len(opened.Content.RawData))
 			}
-			job, err := prepareLoginJob(opened, teleport{KeePassEntry: "production", TOTPSource: totpSourcePrompt})
+			job, err := (entryResolver{database: opened}).prepareLoginJob(teleport{KeePassEntry: "production", TOTPSource: totpSourcePrompt})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -301,7 +301,7 @@ func TestOpenKeePassPreservesSymlinkSupport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("openKeePass(symlink) error = %v", err)
 	}
-	entry, err := findEntry(database, "production")
+	entry, err := (entryResolver{database: database}).findEntry("production")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,6 +366,7 @@ func TestBoundedKeychainOutput(t *testing.T) {
 	if count, err := output.Write(data); count != len(data) || err != nil {
 		t.Fatalf("Write(password) = (%d, %v)", count, err)
 	}
+	firstWrite := output.data
 	if count, err := output.Write([]byte("\r\n")); count != 2 || err != nil {
 		t.Fatalf("Write(newline) = (%d, %v)", count, err)
 	}
@@ -379,6 +380,9 @@ func TestBoundedKeychainOutput(t *testing.T) {
 		t.Errorf("buffer length = %d, want %d", len(output.data), maxSecretLength+2)
 	}
 	clear(output.data)
+	if !bytes.Equal(firstWrite, make([]byte, len(firstWrite))) {
+		t.Fatal("clearing the final buffer left a copy of the first write")
+	}
 }
 
 func TestKeePassPasswordSource(t *testing.T) {
@@ -530,17 +534,17 @@ func TestFindEntry(t *testing.T) {
 		}},
 	}}}
 
-	entry, err := findEntry(database, "Teleport/production")
+	entry, err := (entryResolver{database: database}).findEntry("Teleport/production")
 	if err != nil {
 		t.Fatalf("findEntry() error = %v", err)
 	}
 	if got := entry.GetContent("UserName"); got != "alice" {
 		t.Errorf("UserName = %q, want alice", got)
 	}
-	if _, err := findEntry(database, "Teleport/missing"); err == nil || !strings.Contains(err.Error(), "not found") {
+	if _, err := (entryResolver{database: database}).findEntry("Teleport/missing"); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("missing entry error = %v", err)
 	}
-	if _, err := findEntry(&gokeepasslib.Database{}, "entry"); err == nil {
+	if _, err := (entryResolver{database: &gokeepasslib.Database{}}).findEntry("entry"); err == nil {
 		t.Fatal("empty database succeeded, want error")
 	}
 }
@@ -584,7 +588,7 @@ func TestFindEntryRejectsAmbiguousGroups(t *testing.T) {
 
 			database := gokeepasslib.NewDatabase()
 			database.Content.Root.Groups = []gokeepasslib.Group{{Name: "Root", Groups: test.groups}}
-			entry, err := findEntry(database, test.path)
+			entry, err := (entryResolver{database: database}).findEntry(test.path)
 			if err == nil || !strings.Contains(err.Error(), "ambiguous KeePass group") {
 				t.Fatalf("findEntry() error = %v, want ambiguity error", err)
 			}
