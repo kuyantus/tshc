@@ -30,7 +30,8 @@ func (i terminalSecretInput) ReadSecret(ctx context.Context) (_ []byte, returnEr
 		returnErr = errors.Join(returnErr, restore())
 	}()
 
-	secret := make([]byte, 0, 64)
+	// Growing this slice would leave copies of password prefixes in old arrays.
+	secret := make([]byte, 0, maxSecretLength)
 	buffer := make([]byte, 256)
 	defer clear(buffer)
 	for {

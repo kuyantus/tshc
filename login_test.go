@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/creack/pty"
 )
 
 type staticSecretInput struct {
@@ -105,6 +107,90 @@ func TestExchangePromptsFlushesPartialOutputAtEOF(t *testing.T) {
 	}
 }
 
+func TestTeleportLoginPromptCompatibility(t *testing.T) {
+	t.Parallel()
+
+	// Local-login prompts in upstream lib/client/api.go and lib/client/mfa
+	// at v13.4.0, v16.4.7 and v18.11.10. Preserve the wording used by tsh.
+	for _, otp := range []string{
+		"Enter your OTP token: ",
+		"Enter an OTP code from a device: ",
+		"Enter an OTP code from a *registered* device: ",
+		"Tap any security key or enter a code from a OTP device\r\n",
+		"Tap any *registered* security key or enter a code from a *registered* OTP device\n",
+	} {
+		t.Run(strings.TrimSpace(otp), func(t *testing.T) {
+			t.Parallel()
+			terminal := &scriptedTerminal{reads: [][]byte{[]byte("Enter password for Teleport user alice: ")}}
+			// A PTY can split even the final terminator into separate reads.
+			for i := range len(otp) {
+				terminal.reads = append(terminal.reads, []byte{otp[i]})
+			}
+			err := exchangePrompts(t.Context(), terminal, io.Discard, func(kind promptKind) ([]byte, error) {
+				if kind == promptPassword {
+					return []byte("fixture-password"), nil
+				}
+				return []byte("123456"), nil
+			})
+			if err != nil || terminal.writes.String() != "fixture-password\n123456\n" {
+				t.Fatalf("unexpected prompt exchange: writes=%q, err=%v", terminal.writes.String(), err)
+			}
+		})
+	}
+}
+
+func TestTsh18TerminalQueriesBeforePassword(t *testing.T) {
+	t.Parallel()
+
+	// Captured before the local password prompt from the Linux v18.11.10 binary.
+	for _, ending := range []string{"\x1b\\", "\a"} {
+		terminal := &scriptedTerminal{reads: [][]byte{
+			[]byte("\x1b]11;"), []byte("?" + ending + "\x1b["),
+			[]byte("6nEnter password for Teleport user fixture: "),
+		}}
+		var output bytes.Buffer
+		err := exchangePrompts(t.Context(), terminal, &output, func(kind promptKind) ([]byte, error) {
+			if kind != promptPassword {
+				t.Fatalf("unexpected prompt %v", kind)
+			}
+			return []byte("fixture-password"), nil
+		})
+		if err != nil || terminal.writes.String() != "fixture-password\n" || output.Len() != 0 {
+			t.Fatalf("prompt exchange: writes=%q, output=%q, err=%v", terminal.writes.String(), output.String(), err)
+		}
+	}
+}
+
+func TestExchangePromptsPrivatePTYClosesWhileReadingSecret(t *testing.T) {
+	t.Parallel()
+
+	master, slave, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = master.Close()
+		_ = slave.Close()
+	})
+	if _, err := slave.Write([]byte("Enter password: ")); err != nil {
+		t.Fatal(err)
+	}
+	value := []byte("fixture")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	err = exchangePrompts(ctx, master, io.Discard, func(promptKind) ([]byte, error) {
+		// Cancellation can close the PTY while the user is entering a secret.
+		cancel()
+		return value, master.Close()
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("exchangePrompts() error = %v, want context cancellation", err)
+	}
+	if !bytes.Equal(value, make([]byte, len(value))) {
+		t.Fatal("secret buffer was not cleared")
+	}
+}
+
 func TestExchangePromptsRejectsAutomaticRetry(t *testing.T) {
 	t.Parallel()
 
@@ -130,6 +216,12 @@ func TestDetectPromptRequiresCurrentPromptLine(t *testing.T) {
 		[]byte("ERROR: do not enter password here:\n"),
 		[]byte("documentation says enter an OTP code from a device:\n"),
 		[]byte("Enter password appears in an incomplete sentence"),
+		[]byte("Tap any security key\r\n"),
+		[]byte("Tap any security key or enter a code from a OTP device"),
+		[]byte("Tap any security key or enter a code from a OTP device if instructed\r\n"),
+		[]byte("Tap any *new* security key or enter a code from a *new* OTP device\r\n"),
+		[]byte("notice: \x1b[6nEnter password: "),
+		[]byte("\x1b]0;custom title\aEnter password: "),
 	} {
 		if kind, found := detectPrompt(message); found {
 			t.Errorf("detectPrompt(%q) = %d, true; want no prompt", message, kind)
@@ -193,6 +285,7 @@ printf 'Login successful\n'
 	}
 
 	job := loginJob{
+		tshPath:    tshPath,
 		name:       "production",
 		proxy:      "teleport.example.com",
 		username:   "alice",
@@ -203,7 +296,6 @@ printf 'Login successful\n'
 	runner := loginRunner{
 		input:          &staticSecretInput{values: [][]byte{[]byte("123456")}},
 		terminalOutput: &output,
-		tshPath:        tshPath,
 		timeout:        10 * time.Second,
 	}
 	err := runner.loginOne(context.Background(), &job)
@@ -264,10 +356,9 @@ IFS= read -r password
 			runner := loginRunner{
 				input:          test.input,
 				terminalOutput: io.Discard,
-				tshPath:        tshPath,
 				timeout:        5 * time.Second,
 			}
-			job := loginJob{password: []byte("password"), totpSource: totpSourcePrompt}
+			job := loginJob{tshPath: tshPath, password: []byte("password"), totpSource: totpSourcePrompt}
 			err := runner.loginOne(context.Background(), &job)
 			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
 				t.Fatalf("loginOne() error = %v, want %q", err, test.wantErr)
@@ -337,15 +428,14 @@ printf '  Cluster: second\n\n'
 	}
 
 	jobs := []loginJob{
-		{name: "first", proxy: "first.example.com", username: "alice"},
-		{name: "second", proxy: "second.example.com", username: "alice"},
+		{tshPath: tshPath, name: "first", proxy: "first.example.com", username: "alice"},
+		{tshPath: tshPath, name: "second", proxy: "second.example.com", username: "alice"},
 	}
 	var terminalOutput bytes.Buffer
 	var statusOutput bytes.Buffer
 	runner := loginRunner{
 		terminalOutput: &terminalOutput,
 		statusOutput:   &statusOutput,
-		tshPath:        tshPath,
 		timeout:        10 * time.Second,
 	}
 	if err := runner.loginJobs(context.Background(), jobs, true); err != nil {
@@ -385,10 +475,9 @@ printf '  Cluster: only\n'
 	runner := loginRunner{
 		terminalOutput: &terminalOutput,
 		statusOutput:   &statusOutput,
-		tshPath:        tshPath,
 		timeout:        10 * time.Second,
 	}
-	jobs := []loginJob{{name: "only", proxy: "only.example.com", username: "alice"}}
+	jobs := []loginJob{{tshPath: tshPath, name: "only", proxy: "only.example.com", username: "alice"}}
 	if err := runner.loginJobs(context.Background(), jobs, false); err != nil {
 		t.Fatalf("loginJobs() error = %v", err)
 	}
@@ -448,11 +537,10 @@ wait
 	runner := loginRunner{
 		input:          &staticSecretInput{},
 		terminalOutput: io.Discard,
-		tshPath:        tshPath,
 		timeout:        100 * time.Millisecond,
 	}
 	started := time.Now()
-	err := runner.loginOne(context.Background(), &loginJob{proxy: "example.com", username: "alice"})
+	err := runner.loginOne(context.Background(), &loginJob{tshPath: tshPath, proxy: "example.com", username: "alice"})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("loginOne() error = %v, want deadline exceeded", err)
 	}

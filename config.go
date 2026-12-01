@@ -68,6 +68,7 @@ type teleport struct {
 	Proxy        string     `yaml:"proxy"`
 	KeePassEntry string     `yaml:"keepass_entry,omitempty"`
 	TOTPSource   totpSource `yaml:"totp_source,omitempty"`
+	TSHPath      string     `yaml:"tsh_path,omitempty"`
 	TSHArgs      []string   `yaml:"tsh_args,omitempty"`
 }
 
@@ -130,11 +131,8 @@ func (c *config) validate() error {
 		return errors.New("login_timeout must be greater than zero")
 	}
 	for name, path := range map[string]string{"tsh_path": c.TSHPath, "fzf_path": c.FZFPath} {
-		if path != "" && !filepath.IsAbs(path) {
-			return fmt.Errorf("%s must be an absolute path", name)
-		}
-		if strings.ContainsAny(path, "\x00\r\n") {
-			return fmt.Errorf("%s contains a forbidden control character", name)
+		if err := validateExecutablePath(name, path); err != nil {
+			return err
 		}
 	}
 	if len(c.Teleports) == 0 {
@@ -146,6 +144,10 @@ func (c *config) validate() error {
 		tp.Name = strings.TrimSpace(tp.Name)
 		tp.Proxy = strings.TrimSpace(tp.Proxy)
 		tp.KeePassEntry = strings.TrimSpace(tp.KeePassEntry)
+		tp.TSHPath = strings.TrimSpace(tp.TSHPath)
+		if err := validateExecutablePath("tsh_path", tp.TSHPath); err != nil {
+			return fmt.Errorf("teleports[%d]: %w", i, err)
+		}
 		tp.TOTPSource = totpSource(strings.TrimSpace(string(tp.TOTPSource)))
 		if tp.Name == "" {
 			return fmt.Errorf("teleports[%d].name must not be empty", i)
@@ -178,6 +180,16 @@ func (c *config) validate() error {
 		}
 	}
 
+	return nil
+}
+
+func validateExecutablePath(name, path string) error {
+	if path != "" && !filepath.IsAbs(path) {
+		return fmt.Errorf("%s must be an absolute path", name)
+	}
+	if strings.ContainsAny(path, "\x00\r\n") {
+		return fmt.Errorf("%s contains a forbidden control character", name)
+	}
 	return nil
 }
 
@@ -222,30 +234,28 @@ func ensureConfig(home string, output io.Writer) (string, bool, error) {
 	}
 
 	configPath := filepath.Join(configDir, configFileName)
-	_, err := os.Lstat(configPath)
-	switch {
-	case err == nil:
-		file, openErr := openRegularNoFollow(configPath)
-		if openErr != nil {
-			return "", false, fmt.Errorf("open regular config %q without following symlinks: %w", configPath, openErr)
+	file, err := openRegularNoFollow(configPath)
+	if errors.Is(err, os.ErrNotExist) {
+		created, installErr := installInitialConfig(configPath, defaultConfig)
+		if installErr != nil {
+			return "", false, fmt.Errorf("install initial config: %w", installErr)
 		}
-		chmodErr := file.Chmod(0o600)
-		closeErr := file.Close()
-		if err := errors.Join(chmodErr, closeErr); err != nil {
-			return "", false, fmt.Errorf("secure config %q: %w", configPath, err)
+		if created {
+			if _, err := fmt.Fprintln(output, "Created", configPath, "— edit it and run tshc again."); err != nil {
+				return "", false, fmt.Errorf("report created config: %w", err)
+			}
+			return configPath, true, nil
 		}
-		return configPath, false, nil
-	case !errors.Is(err, os.ErrNotExist):
-		return "", false, fmt.Errorf("inspect config %q: %w", configPath, err)
+		// Another process published the config. Apply the usual file checks to it.
+		file, err = openRegularNoFollow(configPath)
 	}
-
-	if err := writeFileExclusive(configPath, defaultConfig); err != nil {
-		return "", false, fmt.Errorf("install initial config: %w", err)
+	if err != nil {
+		return "", false, fmt.Errorf("open regular config %q without following symlinks: %w", configPath, err)
 	}
-	if _, err := fmt.Fprintln(output, "Created", configPath, "— edit it and run tshc again."); err != nil {
-		return "", false, fmt.Errorf("report created config: %w", err)
+	if err := errors.Join(file.Chmod(0o600), file.Close()); err != nil {
+		return "", false, fmt.Errorf("secure config %q: %w", configPath, err)
 	}
-	return configPath, true, nil
+	return configPath, false, nil
 }
 
 func ensurePrivateDir(path string) error {
@@ -268,33 +278,22 @@ func ensurePrivateDir(path string) error {
 	return nil
 }
 
-func writeFileExclusive(destination string, data []byte) (returnErr error) {
-	destinationFile, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- destination is inside the validated private config directory.
+func installInitialConfig(destination string, data []byte) (_ bool, returnErr error) {
+	file, err := os.CreateTemp(filepath.Dir(destination), ".teleports-*.tmp")
 	if err != nil {
-		return fmt.Errorf("create config %q: %w", destination, err)
+		return false, err
 	}
-	created := true
-	closed := false
-	defer func() {
-		if !closed {
-			closeErr := destinationFile.Close()
-			returnErr = errors.Join(returnErr, closeErr)
+	defer func() { returnErr = errors.Join(returnErr, os.Remove(file.Name())) }()
+	_, writeErr := file.Write(data)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return false, err
+	}
+	// Link publishes the completed file atomically and preserves any existing config.
+	if err := os.Link(file.Name(), destination); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return false, nil
 		}
-		if created && returnErr != nil {
-			if removeErr := os.Remove(destination); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-				returnErr = errors.Join(returnErr, removeErr)
-			}
-		}
-	}()
-
-	if _, err := destinationFile.Write(data); err != nil {
-		return fmt.Errorf("write config %q: %w", destination, err)
+		return false, err
 	}
-	if err := destinationFile.Close(); err != nil {
-		closed = true
-		return fmt.Errorf("close config %q: %w", destination, err)
-	}
-	closed = true
-	created = false
-	return nil
+	return true, nil
 }

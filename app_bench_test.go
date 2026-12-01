@@ -10,18 +10,38 @@ import (
 
 func BenchmarkPrepareLoginJobs(b *testing.B) {
 	for _, test := range []struct {
-		entries, selected int
+		entries, selected, groups int
 	}{
-		{10, 1},
-		{1000, 10},
-		{10000, 100},
+		{10, 1, 1},
+		{1000, 10, 1},
+		{10000, 100, 1},
+		{10000, 100, 100},
 	} {
-		b.Run(fmt.Sprintf("entries=%d/selected=%d", test.entries, test.selected), func(b *testing.B) {
+		name := fmt.Sprintf("entries=%d/selected=%d", test.entries, test.selected)
+		if test.groups > 1 {
+			name += fmt.Sprintf("/groups=%d", test.groups)
+		}
+		b.Run(name, func(b *testing.B) {
 			database := benchmarkDatabase(test.entries)
+			root := &database.Content.Root.Groups[0]
+			perGroup := test.entries / test.groups
+			if test.groups > 1 {
+				for i := range test.groups {
+					root.Groups = append(root.Groups, gokeepasslib.Group{
+						Name: fmt.Sprintf("group-%d", i), Entries: root.Entries[i*perGroup : (i+1)*perGroup],
+					})
+				}
+				root.Entries = nil
+			}
 			teleports := make([]teleport, test.selected)
 			for i := range teleports {
+				path := fmt.Sprintf("entry-%d", i)
+				if test.groups > 1 {
+					group := i % test.groups
+					path = fmt.Sprintf("group-%d/entry-%d", group, group*perGroup+i/test.groups)
+				}
 				teleports[i] = teleport{
-					KeePassEntry: fmt.Sprintf("entry-%d", i),
+					KeePassEntry: path,
 					TOTPSource:   totpSourcePrompt,
 				}
 			}

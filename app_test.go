@@ -138,6 +138,53 @@ func TestApplicationFirstRunStopsAfterCreatingConfig(t *testing.T) {
 	}
 }
 
+func TestApplicationSelectsClientForEachCluster(t *testing.T) {
+	home := trustedTempDir(t)
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, configDirName)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	selector := filepath.Join(home, "fzf")
+	if err := writeTestExecutable(selector, "#!/bin/sh\nhead -n 1\n"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"default", "custom"} {
+		script := "#!/bin/sh\nprintf '%s %s\\n' " + name + " \"$*\"\n"
+		if err := writeTestExecutable(filepath.Join(home, name), script); err != nil {
+			t.Fatal(err)
+		}
+	}
+	vault := filepath.Join(home, "fixture.kdbx")
+	writeTestKeePassDatabase(t, vault, "fixture-master", keepassEntry("fixture-secret"))
+	cfg := fmt.Sprintf(`keepass_db: %q
+fzf_path: %q
+tsh_path: %q
+teleports:
+  - {name: one, proxy: one.invalid, keepass_entry: production, totp_source: prompt}
+  - {name: missing, proxy: missing.invalid, keepass_entry: production, totp_source: prompt, tsh_path: %q}
+  - {name: two, proxy: two.invalid, keepass_entry: production, totp_source: prompt, tsh_path: %q}
+`, vault, selector, filepath.Join(home, "default"), filepath.Join(home, "absent"), filepath.Join(home, "custom"))
+	if err := os.WriteFile(filepath.Join(dir, configFileName), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var messages bytes.Buffer
+	app := application{
+		output: io.Discard, errorOutput: &messages,
+		readKeePassPassword: func(context.Context, keepassPasswordSource, secretInput, io.Writer) ([]byte, error) {
+			return []byte("fixture-master"), nil
+		},
+	}
+	err := app.run(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "select tsh for missing") {
+		t.Fatalf("batch error = %v, want explicit missing-client error", err)
+	}
+	want := "default login --proxy=one.invalid --user=alice\ncustom login --proxy=two.invalid --user=alice\n"
+	if got := strings.ReplaceAll(messages.String(), "\r\n", "\n"); got != want {
+		t.Errorf("client invocations = %q, want %q", got, want)
+	}
+}
+
 func TestRunTreatsCanceledSelectionAsSuccess(t *testing.T) {
 	home := trustedTempDir(t)
 	configDirectory := filepath.Join(home, configDirName)
@@ -175,6 +222,59 @@ teleports:
 	}
 }
 
+func TestPrepareLoginJobsIndexedGroup(t *testing.T) {
+	t.Parallel()
+
+	database := benchmarkDatabase(12)
+	group := database.Content.Root.Groups[0]
+	group.Name = "East"
+	group.Entries = append(group.Entries, group.Entries[2], group.Entries[2])
+	westEntry := keepassEntry("west-fixture")
+	for i := range westEntry.Values {
+		if westEntry.Values[i].Key == "Title" {
+			westEntry.Values[i].Value.Content = "entry-0"
+		}
+	}
+	west := gokeepasslib.Group{Name: "West", Entries: []gokeepasslib.Entry{westEntry}}
+	database.Content.Root.Groups = []gokeepasslib.Group{{Groups: []gokeepasslib.Group{group, west}}}
+
+	paths := []string{
+		"/East/entry-0/", "East/entry-2", "West/entry-0", "East/missing", "East/entry-0",
+		"East/entry-5", "East/entry-6", "East/entry-7", "East/entry-8", "East//entry-9",
+	}
+	var selected []teleport
+	for _, path := range paths {
+		selected = append(selected, teleport{Name: path, KeePassEntry: path, TOTPSource: totpSourcePrompt})
+	}
+	jobs, err := prepareLoginJobs(database, selected)
+	defer func() {
+		for i := range jobs {
+			jobs[i].clear()
+		}
+	}()
+	if err == nil {
+		t.Fatal("expected errors for ambiguous, missing and malformed paths")
+	}
+	for _, want := range []string{"ambiguous KeePass entry", "not found", "empty component"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in %v", want, err)
+		}
+	}
+	want := []string{paths[0], paths[2], paths[4], paths[5], paths[6], paths[7], paths[8]}
+	if len(jobs) != len(want) {
+		t.Fatalf("got %d jobs, want %d", len(jobs), len(want))
+	}
+	for i := range want {
+		if jobs[i].name != want[i] {
+			t.Errorf("job %d = %q, want %q", i, jobs[i].name, want[i])
+		}
+	}
+	jobs[0].clear()
+	if string(jobs[2].password) != "fixture-password" || string(jobs[1].password) != "west-fixture" {
+		t.Error("repeated references must own independent copies of the correct group's credential")
+	}
+}
+
 func TestPrepareLoginJobTOTPSource(t *testing.T) {
 	t.Parallel()
 
@@ -183,7 +283,7 @@ func TestPrepareLoginJobTOTPSource(t *testing.T) {
 		Groups: []gokeepasslib.Group{{Name: "Root", Entries: []gokeepasslib.Entry{entry}}},
 	}}}
 
-	promptJob, err := prepareLoginJob(database, teleport{
+	promptJob, err := (entryResolver{database: database}).prepareLoginJob(teleport{
 		Name:         "production",
 		Proxy:        "teleport.example.com",
 		KeePassEntry: "production",
@@ -197,7 +297,7 @@ func TestPrepareLoginJobTOTPSource(t *testing.T) {
 		t.Fatal("prompt job unexpectedly contains KeePass TOTP settings")
 	}
 
-	_, err = prepareLoginJob(database, teleport{
+	_, err = (entryResolver{database: database}).prepareLoginJob(teleport{
 		Name:         "production",
 		Proxy:        "teleport.example.com",
 		KeePassEntry: "production",
@@ -229,7 +329,7 @@ func TestPrepareLoginJobRejectsTerminalControls(t *testing.T) {
 			}
 			database := gokeepasslib.NewDatabase()
 			database.Content.Root.Groups = []gokeepasslib.Group{{Entries: []gokeepasslib.Entry{entry}}}
-			job, err := prepareLoginJob(database, teleport{KeePassEntry: "production", TOTPSource: totpSourcePrompt})
+			job, err := (entryResolver{database: database}).prepareLoginJob(teleport{KeePassEntry: "production", TOTPSource: totpSourcePrompt})
 			defer job.clear()
 			if err == nil || !strings.Contains(err.Error(), "control character") {
 				t.Fatalf("prepareLoginJob() error = %v, want terminal-control rejection", err)
@@ -462,7 +562,7 @@ func TestPrepareLoginJobRejectsDuplicateKeePassEntries(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			job, err := prepareLoginJob(database, teleport{
+			job, err := (entryResolver{database: database}).prepareLoginJob(teleport{
 				Name:         "cluster-b",
 				Proxy:        "cluster-b.invalid",
 				KeePassEntry: "production",
