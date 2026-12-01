@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0] — 2026-12-01
+
+- Allow a cluster to select its own installed `tsh` binary. Recognize Teleport's combined security-key/OTP prompt and the terminal queries that precede the password prompt in `tsh` 18.11.10.
+- Publish the initial configuration atomically so concurrent starts see a complete file and preserve any existing configuration.
+- Scan frequently requested KeePass groups once when preparing a batch. Duplicate entries still produce an error, and successful logins keep their configuration order.
+- Keep terminal and Keychain password input in a single bounded buffer. Fix a race between closing the child terminal and changing its echo settings during cancellation.
+- Require Go 1.27.4 for builds and update `x/crypto` to 0.59.0 and `x/sys` to 0.50.0.
+
 ## [0.1.6] — 2026-11-02
 
 - Preserve cluster selection when `FZF_DEFAULT_OPTS` or `FZF_DEFAULT_OPTS_FILE` sets `--accept-nth`. Keep compatibility with fzf older than 0.60 without an extra process on newer versions.
@@ -20,6 +28,7 @@
 
 Earlier release notes are available in [GitHub Releases].
 
+[0.2.0]: https://github.com/kuyantus/tshc/compare/v0.1.6...v0.2.0
 [0.1.6]: https://github.com/kuyantus/tshc/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/kuyantus/tshc/compare/v0.1.4...v0.1.5
 [GitHub Releases]: https://github.com/kuyantus/tshc/releases

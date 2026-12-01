@@ -14,7 +14,7 @@ I built `tshc` because logging in to several Teleport clusters one by one got ol
 Use a terminal on macOS or Linux with:
 
 - `tsh` installed (in `PATH`, unless you set `tsh_path`)
-- A KeePass `.kdbx` database with a `UserName` and `Password` in each Teleport entry
+- A password-protected KeePass `.kdbx` database with a `UserName` and `Password` in each Teleport entry. The current reader supports AES-KDF and KDBX4 Argon2d. KDBX4 databases using Argon2id can report an incorrect password even with the correct credentials.
 
 [`fzf`](https://github.com/junegunn/fzf) is optional. With it, you get a searchable cluster list; otherwise, `tshc` shows a numbered list. Homebrew-installed `fzf` is picked up automatically on macOS.
 
@@ -26,7 +26,7 @@ With Homebrew on macOS or Linux:
 brew install kuyantus/tap/tshc
 ```
 
-The formula installs `tshc` without Teleport or `fzf`. Keep using the `tsh` version that works with your clusters. To update later, run `brew upgrade kuyantus/tap/tshc`.
+The formula installs `tshc` without Teleport or `fzf`. Keep using a `tsh` version compatible with each cluster's Teleport server. To update `tshc` later, run `brew upgrade kuyantus/tap/tshc`.
 
 ## First run
 
@@ -84,6 +84,22 @@ Set `totp_source` on each cluster:
 
 `tsh_path` and `fzf_path` default to looking in `PATH`. Set either to an absolute executable path to override it. Use `tsh_args` for extra `tsh login` arguments: for example, `tsh_args: ["--ttl=480"]` requests eight hours, subject to the cluster's limits. The bundled [configuration template](teleports.yaml) includes a `tsh_args` example.
 
+If two clusters require different client versions, set `tsh_path` on the cluster that needs its own binary. This also applies to `[ALL]`. Each cluster uses its own path first, then the top-level `tsh_path`, then `tsh` from `PATH`. An invalid explicit path reports an error for that cluster.
+
+```yaml
+tsh_path: /opt/teleport/current/tsh
+teleports:
+  - name: legacy
+    proxy: legacy.example.com
+    keepass_entry: Teleport/legacy
+    tsh_path: /opt/teleport/v16/tsh
+  - name: current
+    proxy: current.example.com
+    keepass_entry: Teleport/current
+```
+
+`tshc` calls `tsh login --proxy=… --user=…` and answers the local password and OTP prompts. It also recognizes the prompt that offers a choice between a security key and OTP. Password-and-OTP login was verified with `tsh` 13.4.26, 16.4.7 and 18.11.10 on Linux, each against a server of the same version. Teleport performs its own client/server version check. [Teleport client compatibility](https://goteleport.com/docs/upgrading/overview/)
+
 For shared installations or executable permission errors, see [security notes](docs/security.md#executable-validation).
 
 For command help and the installed version:
@@ -115,7 +131,7 @@ tshc keychain delete
 
 ## Install from source
 
-Use Go 1.27.3 or newer:
+Use Go 1.27.4 or newer:
 
 ```bash
 go install github.com/kuyantus/tshc@latest
