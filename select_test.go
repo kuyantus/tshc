@@ -325,7 +325,7 @@ func TestSelectTeleportWithFZFBoundsInheritedPipes(t *testing.T) {
 			t.Parallel()
 
 			path := filepath.Join(t.TempDir(), "fzf")
-			script := "#!/bin/sh\nsleep 5 &\nprintf '%s\\n' \"$!\" > \"$0.pid\"\n" + test.scriptEnd
+			script := "#!/bin/sh\nsleep 30 &\nprintf '%s\\n' \"$!\" > \"$0.pid.tmp\"\nmv \"$0.pid.tmp\" \"$0.pid\"\n" + test.scriptEnd
 			if err := writeTestExecutable(path, script); err != nil {
 				t.Fatal(err)
 			}
@@ -350,30 +350,37 @@ func TestSelectTeleportWithFZFBoundsInheritedPipes(t *testing.T) {
 
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
+			result := make(chan error, 1)
+			go func() {
+				_, err := selectTeleportWithFZF(ctx, path, []teleport{{Name: "fixture", Proxy: "fixture.invalid"}})
+				result <- err
+			}()
+			// Start the wait check once the child holds the pipes. Process startup
+			// and delivery of the cancellation are separate from exec.Cmd.WaitDelay.
+			ticker := time.NewTicker(10 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				if _, err := os.Stat(path + ".pid"); err == nil {
+					break
+				} else if !errors.Is(err, os.ErrNotExist) {
+					t.Fatal(err)
+				}
+				select {
+				case <-ctx.Done():
+					t.Fatal("selector fixture did not start its child")
+				case <-ticker.C:
+				}
+			}
 			if test.cancel {
-				go func() {
-					ticker := time.NewTicker(10 * time.Millisecond)
-					defer ticker.Stop()
-					for {
-						if _, err := os.Stat(path + ".pid"); err == nil {
-							cancel()
-							return
-						}
-						select {
-						case <-ctx.Done():
-							return
-						case <-ticker.C:
-						}
-					}
-				}()
+				cancel()
 			}
-			started := time.Now()
-			_, err := selectTeleportWithFZF(ctx, path, []teleport{{Name: "fixture", Proxy: "fixture.invalid"}})
-			if !errors.Is(err, test.wantError) {
-				t.Errorf("selectTeleportWithFZF() error = %v, want %v", err, test.wantError)
-			}
-			if elapsed := time.Since(started); elapsed > 2*time.Second {
-				t.Errorf("selectTeleportWithFZF() took %v with an inherited output pipe", elapsed)
+			select {
+			case err := <-result:
+				if !errors.Is(err, test.wantError) {
+					t.Errorf("selectTeleportWithFZF() error = %v, want %v", err, test.wantError)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("selector still waiting on pipes inherited by the 30-second child")
 			}
 		})
 	}
