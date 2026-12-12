@@ -50,7 +50,20 @@ comments for exported symbols; avoid comments that only restate the code.
 2. Build release binaries with a supported, patched Go toolchain. Check each
    binary's toolchain with `go version -m /path/to/binary`; changing `go.mod`
    or updating your local compiler does not repair existing binaries.
-3. Configure your maintainer signing key in Git. Create an annotated, signed
+3. Check the author, committer and signing key in the release checkout and
+   the Homebrew tap. Git reads the SSH transport key and signing key from
+   separate settings. Use repository-local settings when sharing a machine
+   with other projects. Check the release commit signature before tagging.
+
+   ```bash
+   git var GIT_AUTHOR_IDENT
+   git var GIT_COMMITTER_IDENT
+   git config --show-origin --get gpg.format
+   git config --show-origin --get user.signingkey
+   git verify-commit HEAD
+   ```
+
+   Create an annotated, signed
    tag for the new version and verify its signature before publishing:
 
    ```bash
@@ -61,7 +74,11 @@ comments for exported symbols; avoid comments that only restate the code.
    Replace `vX.Y.Z` with the actual version. A signed commit does not sign the
    tag pointing to it. Verification also requires trusting the maintainer's
    signing key through the configured Git signing backend.
-4. Publish the verified tag and any rebuilt artifacts through the normal
+4. Check archive entries for local paths and machine-specific metadata.
+   Set numeric owner and group IDs to zero, leave owner and group names empty
+   and omit extended attributes. Verify the extracted files against the
+   build outputs and generate checksums for the final archives.
+5. Publish the verified tag and any rebuilt artifacts through the normal
    release process. Record the toolchain version used for binary builds.
 
 Do not replace published tags to add signatures retroactively. Existing

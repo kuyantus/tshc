@@ -37,7 +37,7 @@
 
 Earlier release notes are available in [GitHub Releases].
 
-[0.3.0]: https://github.com/kuyantus/tshc/compare/v0.2.0...v0.3.0
+[0.3.0]: https://github.com/kuyantus/tshc/compare/0303923963e890023490779fdc42539b441ade39...v0.3.0
 [0.2.0]: https://github.com/kuyantus/tshc/compare/v0.1.6...v0.2.0
 [0.1.6]: https://github.com/kuyantus/tshc/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/kuyantus/tshc/compare/v0.1.4...v0.1.5
