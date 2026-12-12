@@ -1,0 +1,29 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 2046117	       146.8 ns/op	     160 B/op	       2 allocs/op
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 2054274	       145.4 ns/op	     160 B/op	       2 allocs/op
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 2092512	       143.9 ns/op	     160 B/op	       2 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   27754	     10817 ns/op	    2504 B/op	      18 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   28166	     10568 ns/op	    2504 B/op	      18 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   28428	     10531 ns/op	    2504 B/op	      18 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	    1600	    191707 ns/op	   21163 B/op	     108 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	    1594	    188925 ns/op	   21163 B/op	     108 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	    1548	    189898 ns/op	   21163 B/op	     108 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    4130	     83257 ns/op	   22680 B/op	     111 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    4125	     74064 ns/op	   22680 B/op	     111 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    3843	     74417 ns/op	   22680 B/op	     111 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     778	    379883 ns/op	         0 retained-xml-B	  201057 B/op	    3101 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     817	    372578 ns/op	         0 retained-xml-B	  201056 B/op	    3101 allocs/op
+BenchmarkOpenKeePass/entries=10-12                                         	     838	    369518 ns/op	         0 retained-xml-B	  201057 B/op	    3101 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  18045733 ns/op	         0 retained-xml-B	11761883 B/op	  249178 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  18024925 ns/op	         0 retained-xml-B	11761987 B/op	  249184 allocs/op
+BenchmarkOpenKeePass/entries=1000-12                                       	      15	  18402300 ns/op	         0 retained-xml-B	11762063 B/op	  249185 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  756811	       386.9 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  791060	       383.0 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/defaults-12                                     	  796018	       384.1 ns/op	     192 B/op	       4 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  472062	       647.6 ns/op	     256 B/op	       8 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  475300	       648.3 ns/op	     256 B/op	       8 allocs/op
+BenchmarkParseTOTPSettings/custom-12                                       	  479529	       644.8 ns/op	     256 B/op	       8 allocs/op
+PASS

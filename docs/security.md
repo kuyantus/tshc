@@ -19,6 +19,14 @@ Open databases from a trusted source. The KeePass decoder takes key-derivation
 parameters from the file and expands its compressed content in memory. A costly
 or unusually large database can exhaust local resources before login starts.
 
+## Terminal and pipe handling
+
+After an interrupted password or OTP read, the helper discards queued terminal input, including any text typed ahead. A failed terminal cleanup stops the batch. Each login owns a separate PTY. Cancellation closes the master and signals the client process group. A process that created a separate session can continue independently.
+
+For login output redirected to a Unix pipe, the helper checks for space between short writes. It stops the batch if the pipe stays full until the login deadline. A separate status write can wait up to one more `login_timeout`. This assumes a single writer. Concurrent writers can fill a pipe after the readiness check. These deadlines do not cover a blocked regular file or arbitrary output adapter.
+
+`tshc` does not repeat unexpected Keychain subcommand arguments in its diagnostics. Always enter passwords at the prompt. Passing them on the command line can expose them in shell history and process listings.
+
 ## Selector options
 
 `fzf` keeps the user's appearance and key bindings. `tshc` overrides options
@@ -26,6 +34,8 @@ that change input/output framing or enable multiple selection, so the returned
 cluster index remains unambiguous. After `fzf` exits or is canceled, waiting
 for output pipes inherited by child processes is limited to one second.
 User-defined hook processes may continue running independently.
+
+The helper accepts at most the length of the longest offered row plus one byte for CRLF. It cancels the selector if stdout exceeds that limit and retains up to 64 KiB of stderr for diagnostics.
 
 On `fzf` 0.60 and later, `tshc` overrides `--accept-nth` to retain the cluster
 index even when user defaults select other output fields. Older versions

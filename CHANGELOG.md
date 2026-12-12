@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0] — 2026-12-12
+
+- Stop waiting for manual OTP when the client exits and report its exit status. Discard unfinished terminal input after an interrupted prompt so it cannot carry over to another cluster.
+- Interrupt PTY reads on cancellation even when another session keeps the terminal open. Stop a batch if a redirected output pipe stalls or terminal cleanup fails.
+- Honor cancellation between KeePass processing steps and batch jobs. Reject a missing database root before unlocking entries, close the file before unlock and clear the password buffer as soon as the client receives its answer.
+- Resolve symbolic links before parent components in client paths. Check a missing client once per batch and index large sets of sibling groups while preserving duplicate detection.
+- Bound captured `fzf` output and recognize both legacy diagnostics for `--accept-nth`. Avoid repeating unexpected Keychain arguments in error messages.
+- Separate terminal handling, credential lookup, job preparation and status formatting. Update `actions/setup-go` to 7.1.0 in CI.
+
 ## [0.2.0] — 2026-12-01
 
 - Allow a cluster to select its own installed `tsh` binary. Recognize Teleport's combined security-key/OTP prompt and the terminal queries that precede the password prompt in `tsh` 18.11.10.
@@ -28,6 +37,7 @@
 
 Earlier release notes are available in [GitHub Releases].
 
+[0.3.0]: https://github.com/kuyantus/tshc/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kuyantus/tshc/compare/v0.1.6...v0.2.0
 [0.1.6]: https://github.com/kuyantus/tshc/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/kuyantus/tshc/compare/v0.1.4...v0.1.5
