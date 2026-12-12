@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -554,4 +557,102 @@ func writeTestExecutable(path, content string) error {
 		return err
 	}
 	return os.Chmod(path, 0o700) // #nosec G302 -- the owner-only test fixture must be executable.
+}
+
+type waitForCancelInput struct{ ready string }
+
+func (i *waitForCancelInput) ReadSecret(ctx context.Context) ([]byte, error) {
+	if err := os.WriteFile(i.ready, nil, 0o600); err != nil {
+		return nil, err
+	}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestLoginOneCancelsOTPWhenClientExits(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tsh")
+	const client = `#!/bin/sh
+printf 'Enter password: '
+read -r pass
+printf 'Enter your OTP: '
+while [ ! -f "$0.ready" ]; do sleep 0.02; done
+exit 17
+`
+	if err := writeTestExecutable(path, client); err != nil {
+		t.Fatal(err)
+	}
+	in := &waitForCancelInput{ready: path + ".ready"}
+	r := loginRunner{input: in, terminalOutput: io.Discard, timeout: 5 * time.Second}
+	start := time.Now()
+	err := r.loginOne(t.Context(), &loginJob{tshPath: path, password: []byte("fixture"), totpSource: totpSourcePrompt})
+	t.Logf("waited %v, error: %v", time.Since(start), err)
+	exit, ok := errors.AsType[*exec.ExitError](err)
+	if !ok || exit.ExitCode() != 17 || errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("expected exit code 17 during manual OTP")
+	}
+}
+
+// Cancel after the helper has opened the slave in a separate session.
+// Measuring from process startup would make this depend on CI startup time.
+type cancelAfterReady struct {
+	bytes.Buffer
+	cancel context.CancelFunc
+	ready  time.Time
+}
+
+func (w *cancelAfterReady) Write(p []byte) (int, error) {
+	n, err := w.Buffer.Write(p)
+	if w.ready.IsZero() && strings.Contains(w.String(), "ready") {
+		w.ready = time.Now()
+		time.AfterFunc(100*time.Millisecond, w.cancel)
+	}
+	return n, err
+}
+
+func TestLoginOneCancelsWithInheritedPTY(t *testing.T) {
+	if os.Getenv("TSHC_FIXTURE_CHILD") == "yes" {
+		c := exec.Command("/bin/sleep", "2")
+		c.Stdout = os.Stdout
+		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Println("ready")
+		time.Sleep(4 * time.Second)
+		return
+	}
+	path := filepath.Join(t.TempDir(), "tsh")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TSHC_FIXTURE_CHILD", "yes")
+	t.Setenv("TSHC_TEST_BINARY", exe)
+	if err := writeTestExecutable(path, "#!/bin/sh\nexec \"$TSHC_TEST_BINARY\" -test.run=^TestLoginOneCancelsWithInheritedPTY$\n"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	out := &cancelAfterReady{cancel: cancel}
+	r := loginRunner{terminalOutput: out, timeout: 10 * time.Second}
+	err = r.loginOne(ctx, &loginJob{tshPath: path})
+	if out.ready.IsZero() || !errors.Is(err, context.Canceled) || time.Since(out.ready) > time.Second {
+		t.Fatalf("cancel with inherited PTY: %v, output %q", err, out.String())
+	}
+}
+
+func TestLoginOneClearsOriginalPasswordAfterReply(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tsh")
+	if err := writeTestExecutable(path, "#!/bin/sh\nprintf 'Enter password: '\nread -r pass\n"); err != nil {
+		t.Fatal(err)
+	}
+	pass := []byte("fixture")
+	job := loginJob{tshPath: path, password: pass}
+	r := loginRunner{terminalOutput: io.Discard, timeout: 2 * time.Second}
+	if err := r.loginOne(t.Context(), &job); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(pass, make([]byte, len(pass))) {
+		t.Fatal("original password buffer still present after reply")
+	}
 }

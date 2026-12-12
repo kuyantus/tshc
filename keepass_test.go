@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/xml"
 	"errors"
 	"io"
 	"os"
@@ -200,7 +201,7 @@ func TestOpenKeePass(t *testing.T) {
 	})
 	writeTestKeePassDatabase(t, path, masterPassword, entry)
 
-	database, err := openKeePass(path, []byte(masterPassword))
+	database, err := openKeePass(t.Context(), path, []byte(masterPassword))
 	if err != nil {
 		t.Fatalf("openKeePass() error = %v", err)
 	}
@@ -229,7 +230,7 @@ func TestOpenKeePassRejectsWrongPasswordWithoutLeakingIt(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "passwords.kdbx")
 	writeTestKeePassDatabase(t, path, "right-password", keepassEntry("secret"))
 
-	_, err := openKeePass(path, []byte(wrongPassword))
+	_, err := openKeePass(t.Context(), path, []byte(wrongPassword))
 	if err == nil {
 		t.Fatal("openKeePass() succeeded with a wrong password")
 	}
@@ -265,7 +266,7 @@ func TestOpenKeePassDiscardsDecryptedPayload(t *testing.T) {
 			if err := os.WriteFile(path, encoded.Bytes(), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			opened, err := openKeePass(path, []byte("fixture-master"))
+			opened, err := openKeePass(t.Context(), path, []byte("fixture-master"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -297,7 +298,7 @@ func TestOpenKeePassPreservesSymlinkSupport(t *testing.T) {
 	if err := os.Symlink(path, link); err != nil {
 		t.Fatal(err)
 	}
-	database, err := openKeePass(link, []byte("dummy-master"))
+	database, err := openKeePass(t.Context(), link, []byte("dummy-master"))
 	if err != nil {
 		t.Fatalf("openKeePass(symlink) error = %v", err)
 	}
@@ -314,7 +315,7 @@ func TestOpenKeePassRejectsFIFO(t *testing.T) {
 	t.Parallel()
 
 	assertFIFORejected(t, func(path string) error {
-		_, err := openKeePass(path, []byte("dummy-master"))
+		_, err := openKeePass(t.Context(), path, []byte("dummy-master"))
 		return err
 	})
 }
@@ -630,5 +631,40 @@ func writeTestKeePassDatabase(t *testing.T, path, password string, entries ...go
 	closeErr := file.Close()
 	if err := errors.Join(encodeErr, closeErr); err != nil {
 		t.Fatalf("write KeePass fixture: %v", err)
+	}
+}
+
+func TestUnlockEntriesRejectsMissingRoot(t *testing.T) {
+	db := gokeepasslib.NewDatabase()
+	db.Content = new(gokeepasslib.DBContent)
+	if err := xml.Unmarshal([]byte("<KeePassFile/>"), db.Content); err != nil {
+		t.Fatal(err)
+	}
+	if db.Content.Root != nil {
+		t.Fatal("unexpected root")
+	}
+	if err := unlockEntries(db); err == nil {
+		t.Error("expected a missing root error")
+	}
+}
+
+func TestFindEntryDetectsAmbiguousIndexedGroups(t *testing.T) {
+	db := benchmarkDatabase(1)
+	root := &db.Content.Root.Groups[0]
+	root.Groups = make([]gokeepasslib.Group, minIndexedChildren)
+	for i := range root.Groups {
+		root.Groups[i].Name = "repeated"
+	}
+	root.Groups[0].Name = "independent"
+	root.Groups[0].Entries = root.Entries
+	r := newEntryResolver(db, make([]teleport, minGroupRequests))
+	if _, err := r.findEntry("independent/entry-0"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.findEntry("repeated/entry-0"); err == nil || !strings.Contains(err.Error(), "ambiguous KeePass group") {
+		t.Fatalf("expected ambiguity, got %v", err)
+	}
+	if _, err := r.findEntry("missing/entry-0"); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("expected absent group, got %v", err)
 	}
 }

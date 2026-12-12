@@ -45,7 +45,7 @@ func runCLI(ctx context.Context, args []string, input *os.File, output, errorOut
 		return 2
 	}
 	if flags.NArg() != 0 {
-		_, _ = fmt.Fprintf(errorOutput, "ERROR: unexpected arguments: %v\n", flags.Args())
+		_, _ = fmt.Fprintln(errorOutput, "ERROR: unexpected arguments")
 		flags.Usage()
 		return 2
 	}
@@ -60,7 +60,10 @@ func runCLI(ctx context.Context, args []string, input *os.File, output, errorOut
 		if ctx.Err() != nil {
 			return signalExitCode(context.Cause(ctx))
 		}
-		_, _ = fmt.Fprintln(errorOutput, "ERROR:", err)
+		// A second diagnostic on a stalled stderr would block again.
+		if !errors.Is(err, errOutputStalled) {
+			_, _ = fmt.Fprintln(errorOutput, "ERROR:", err)
+		}
 		return 1
 	}
 

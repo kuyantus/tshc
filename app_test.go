@@ -246,7 +246,7 @@ func TestPrepareLoginJobsIndexedGroup(t *testing.T) {
 	for _, path := range paths {
 		selected = append(selected, teleport{Name: path, KeePassEntry: path, TOTPSource: totpSourcePrompt})
 	}
-	jobs, err := prepareLoginJobs(database, selected)
+	jobs, err := prepareLoginJobs(t.Context(), database, selected)
 	defer func() {
 		for i := range jobs {
 			jobs[i].clear()
@@ -558,7 +558,7 @@ func TestPrepareLoginJobRejectsDuplicateKeePassEntries(t *testing.T) {
 			entries := []gokeepasslib.Entry{keepassEntry(test.passwords[0]), keepassEntry(test.passwords[1])}
 			path := filepath.Join(t.TempDir(), "duplicates.kdbx")
 			writeTestKeePassDatabase(t, path, "dummy-master", entries...)
-			database, err := openKeePass(path, []byte("dummy-master"))
+			database, err := openKeePass(t.Context(), path, []byte("dummy-master"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -674,4 +674,69 @@ func trustedTempDir(t *testing.T) string {
 	}
 	t.Fatalf("create trusted temporary directory: %v", errors.Join(createErrors...))
 	return ""
+}
+
+func TestApplicationStopsBeforeOpeningKeePassOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	pass := []byte("fixture")
+	a := application{output: io.Discard, errorOutput: io.Discard,
+		readKeePassPassword: func(context.Context, keepassPasswordSource, secretInput, io.Writer) ([]byte, error) {
+			cancel()
+			return pass, nil
+		}}
+	err := a.login(ctx, config{KeePassDB: filepath.Join(t.TempDir(), "absent.kdbx")}, nil, true)
+	if !errors.Is(err, context.Canceled) || !bytes.Equal(pass, make([]byte, len(pass))) {
+		t.Fatalf("canceled while getting password: %v", err)
+	}
+}
+
+func TestLoginJobsStopsBetweenClustersOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	calls := 0
+	var status bytes.Buffer
+	jobs := []loginJob{{name: "a"}, {name: "b", password: []byte("discard")}}
+	r := loginRunner{statusOutput: &status, login: func(context.Context, *loginJob) error {
+		calls++
+		cancel()
+		return nil
+	}}
+	err := r.loginJobs(ctx, jobs, true)
+	if !errors.Is(err, context.Canceled) || calls != 1 || strings.Contains(status.String(), "==> b") || !bytes.Equal(jobs[1].password, make([]byte, 7)) {
+		t.Fatalf("calls=%d, err=%v, status=%q", calls, err, status.String())
+	}
+}
+
+func TestResolveExecutableFollowsLinksBeforeParentComponents(t *testing.T) {
+	dir := trustedTempDir(t)
+	rel := filepath.Join(dir, "releases", "v16")
+	bin := filepath.Join(rel, "bin")
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bin, filepath.Join(dir, "current")); err != nil {
+		t.Fatal(err)
+	}
+	for _, root := range []string{rel, dir} {
+		if err := writeTestExecutable(filepath.Join(root, "tsh"), "#!/bin/sh\nexit 0\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw := dir + "/current/../tsh"
+	got, err := resolveExecutable("tsh", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.Stat(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual, err := os.Stat(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(want, actual) {
+		t.Fatal("resolved a different executable than the OS")
+	}
 }

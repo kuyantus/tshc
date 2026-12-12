@@ -4,6 +4,10 @@ package main
 
 import "golang.org/x/sys/unix"
 
+func discardTerminalInput(descriptor int) error {
+	return unix.IoctlSetInt(descriptor, unix.TCFLSH, unix.TCIFLUSH)
+}
+
 func disableTerminalEcho(descriptor int) (func() error, error) {
 	state, err := unix.IoctlGetTermios(descriptor, unix.TCGETS)
 	if err != nil {

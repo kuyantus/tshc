@@ -169,7 +169,10 @@ func parseKeychainPassword(output []byte) ([]byte, error) {
 
 // openKeePass returns a database with protected entries unlocked for copying.
 // Callers must relock the entries after preparing login jobs.
-func openKeePass(path string, password []byte) (_ *gokeepasslib.Database, returnErr error) {
+func openKeePass(ctx context.Context, path string, password []byte) (*gokeepasslib.Database, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	database := gokeepasslib.NewDatabase()
 	// DBCredentials expects the SHA-256 hash, as produced by
 	// NewPasswordCredentials. Hash bytes directly to avoid a master-password string.
@@ -188,15 +191,29 @@ func openKeePass(path string, password []byte) (_ *gokeepasslib.Database, return
 	if err != nil {
 		return nil, fmt.Errorf("open KeePass database %q: %w", path, err)
 	}
-	defer func() { returnErr = errors.Join(returnErr, file.Close()) }()
-
-	if err := gokeepasslib.NewDecoder(file).Decode(database); err != nil {
-		return nil, fmt.Errorf("decode KeePass database %q: %w", path, err)
+	// Decode is synchronous. Close the file before exposing unlocked entries.
+	decodeErr := gokeepasslib.NewDecoder(file).Decode(database)
+	if err := errors.Join(decodeErr, file.Close()); err != nil {
+		return nil, fmt.Errorf("read KeePass database %q: %w", path, err)
 	}
-	if err := database.UnlockProtectedEntries(); err != nil {
-		return nil, fmt.Errorf("unlock protected KeePass entries: %w", err)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := unlockEntries(database); err != nil {
+		return nil, err
 	}
 	return database, nil
+}
+
+func unlockEntries(database *gokeepasslib.Database) error {
+	// The decoder permits missing XML elements. UnlockProtectedEntries assumes Root exists.
+	if database.Content == nil || database.Content.Root == nil || len(database.Content.Root.Groups) == 0 {
+		return errors.New("KeePass database has no root group")
+	}
+	if err := database.UnlockProtectedEntries(); err != nil {
+		return fmt.Errorf("unlock protected KeePass entries: %w", err)
+	}
+	return nil
 }
 
 func clearDatabaseCredentials(database *gokeepasslib.Database) {
@@ -212,6 +229,7 @@ func clearDatabaseCredentials(database *gokeepasslib.Database) {
 type entryResolver struct {
 	database *gokeepasslib.Database
 	groups   map[string]*groupLookup
+	children map[*gokeepasslib.Group]map[string]*gokeepasslib.Group
 }
 
 type groupLookup struct {
@@ -241,6 +259,7 @@ func (g *groupLookup) match(entries []gokeepasslib.Entry, title string) entryMat
 
 // For small selections a linear scan costs less than hashing every title.
 const minGroupRequests = 8
+const minIndexedChildren = 128
 
 func newEntryResolver(database *gokeepasslib.Database, teleports []teleport) entryResolver {
 	r := entryResolver{database: database}
@@ -253,6 +272,7 @@ func newEntryResolver(database *gokeepasslib.Database, teleports []teleport) ent
 		requests[dir]++
 	}
 	r.groups = make(map[string]*groupLookup)
+	r.children = make(map[*gokeepasslib.Group]map[string]*gokeepasslib.Group)
 	for _, tp := range teleports {
 		dir, title := splitEntryPath(strings.Trim(tp.KeePassEntry, "/"))
 		if requests[dir] < minGroupRequests {
@@ -276,6 +296,40 @@ func splitEntryPath(path string) (dir, title string) {
 	return dir, title
 }
 
+// childGroup returns the group and whether its name is ambiguous.
+// Keep short or single lookups linear. Index wide parents once per batch.
+func (r entryResolver) childGroup(parent *gokeepasslib.Group, name string) (*gokeepasslib.Group, bool) {
+	if r.children == nil || len(parent.Groups) < minIndexedChildren {
+		var match *gokeepasslib.Group
+		for i := range parent.Groups {
+			if parent.Groups[i].Name != name {
+				continue
+			}
+			if match != nil {
+				return nil, true
+			}
+			match = &parent.Groups[i]
+		}
+		return match, false
+	}
+
+	index := r.children[parent]
+	if index == nil {
+		index = make(map[string]*gokeepasslib.Group, len(parent.Groups))
+		for i := range parent.Groups {
+			child := &parent.Groups[i]
+			if _, exists := index[child.Name]; exists {
+				index[child.Name] = nil
+			} else {
+				index[child.Name] = child
+			}
+		}
+		r.children[parent] = index
+	}
+	child, present := index[name]
+	return child, present && child == nil
+}
+
 func (r entryResolver) findEntry(path string) (*gokeepasslib.Entry, error) {
 	path = strings.Trim(path, "/")
 	if path == "" {
@@ -294,14 +348,9 @@ func (r entryResolver) findEntry(path string) (*gokeepasslib.Entry, error) {
 	for remaining := dir; remaining != ""; {
 		var name string
 		name, remaining, _ = strings.Cut(remaining, "/")
-		var next *gokeepasslib.Group
-		for i := range group.Groups {
-			if group.Groups[i].Name == name {
-				if next != nil {
-					return nil, fmt.Errorf("ambiguous KeePass group %q while resolving %q", name, path)
-				}
-				next = &group.Groups[i]
-			}
+		next, ambiguous := r.childGroup(group, name)
+		if ambiguous {
+			return nil, fmt.Errorf("ambiguous KeePass group %q while resolving %q", name, path)
 		}
 		if next == nil {
 			return nil, fmt.Errorf("KeePass group %q not found while resolving %q", name, path)
