@@ -243,13 +243,15 @@ func TestSelectTeleportWithFZFIncludesError(t *testing.T) {
 
 func TestSelectTeleportWithFZFSupportsLegacyOptions(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "fzf")
-	script := `#!/bin/sh
+	for _, option := range []string{"--accept-nth", "--accept-nth=.."} {
+		t.Run(option, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "fzf")
+			script := `#!/bin/sh
 printf 'run\n' >> "$0.calls"
 for arg do
   if [ "$arg" = '--accept-nth=..' ]; then
     while IFS= read -r ignored; do :; done
-    printf 'unknown option: --accept-nth=..\n' >&2
+    printf 'unknown option: ` + option + `\n' >&2
     exit 2
   fi
 done
@@ -258,22 +260,24 @@ IFS= read -r first
 [ -n "$all" ] && [ -n "$first" ] || exit 23
 printf '%s\n' "$first"
 `
-	if err := writeTestExecutable(path, script); err != nil {
-		t.Fatal(err)
-	}
-	got, err := selectTeleportWithFZF(t.Context(), path, []teleport{{Name: "fixture", Proxy: "fixture.invalid"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.all || got.index != 0 {
-		t.Fatalf("selection = %+v, want first cluster", got)
-	}
-	calls, err := os.ReadFile(path + ".calls") // #nosec G304 -- path is an executable fixture under t.TempDir.
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(calls) != "run\nrun\n" {
-		t.Fatalf("legacy selector calls = %q, want one compatibility retry", calls)
+			if err := writeTestExecutable(path, script); err != nil {
+				t.Fatal(err)
+			}
+			got, err := selectTeleportWithFZF(t.Context(), path, []teleport{{Name: "fixture", Proxy: "fixture.invalid"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.all || got.index != 0 {
+				t.Fatalf("selection = %+v, want first cluster", got)
+			}
+			calls, err := os.ReadFile(path + ".calls") // #nosec G304 -- path is an executable fixture under t.TempDir.
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(calls) != "run\nrun\n" {
+				t.Fatalf("legacy selector calls = %q, want one compatibility retry", calls)
+			}
+		})
 	}
 }
 
@@ -448,4 +452,15 @@ func selectionInput(t *testing.T, content string) *os.File {
 		_ = input.Close()
 	})
 	return input
+}
+
+func TestSelectTeleportWithFZFBoundsOutput(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fzf")
+	if err := writeTestExecutable(path, "#!/bin/sh\nprintf '1\\t%01024d\\n' 0\n"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := selectTeleportWithFZF(t.Context(), path, []teleport{{Name: "fixture", Proxy: "fixture.invalid"}})
+	if err == nil || !strings.Contains(err.Error(), "selection row") {
+		t.Fatalf("expected oversize selection error, got %v", err)
+	}
 }

@@ -57,8 +57,10 @@ func selectTeleport(
 func selectTeleportWithFZF(ctx context.Context, fzfPath string, teleports []teleport) (selection, error) {
 	var choices bytes.Buffer
 	fmt.Fprintf(&choices, "0\t%s\n", loginAllLabel)
+	longest := choices.Len()
 	for i, tp := range teleports {
-		fmt.Fprintf(&choices, "%d\t%s (%s)\n", i+1, tp.Name, tp.Proxy)
+		n, _ := fmt.Fprintf(&choices, "%d\t%s (%s)\n", i+1, tp.Name, tp.Proxy)
+		longest = max(longest, n)
 	}
 
 	// Keep the numeric prefix in accepted output while hiding it in the UI.
@@ -70,15 +72,12 @@ func selectTeleportWithFZF(ctx context.Context, fzfPath string, teleports []tele
 	var output []byte
 	var err error
 	for attempt := range 2 {
-		command := exec.CommandContext(ctx, fzfPath, args...) // #nosec G702 -- validated executable; no shell.
-		// User fzf hooks can leave descendants holding the captured output pipes.
-		command.WaitDelay = time.Second
-		command.Stdin = bytes.NewReader(choices.Bytes())
-		output, err = command.Output()
-		exitError, exited := errors.AsType[*exec.ExitError](err)
-		unsupportedOption := exited && exitError.ExitCode() == 2 &&
-			strings.TrimSpace(string(exitError.Stderr)) == "unknown option: --accept-nth=.."
-		if attempt == 0 && ctx.Err() == nil && unsupportedOption {
+		// Allow one extra byte for CRLF in place of LF.
+		attemptCtx, cancel := context.WithCancel(ctx)
+		command := exec.CommandContext(attemptCtx, fzfPath, args...) // #nosec G702 -- validated executable; no shell.
+		output, err = runFZF(command, cancel, choices.Bytes(), longest+1)
+		cancel()
+		if attempt == 0 && ctx.Err() == nil && unsupportedAcceptNth(err) {
 			// fzf before 0.60 lacks --accept-nth and already returns the complete row.
 			args = args[:len(args)-1]
 			continue
@@ -101,6 +100,61 @@ func selectTeleportWithFZF(ctx context.Context, fzfPath string, teleports []tele
 		return selection{}, fmt.Errorf("run fzf: %w", err)
 	}
 	return parseSelection(string(output), len(teleports))
+}
+
+func unsupportedAcceptNth(err error) bool {
+	exit, ok := errors.AsType[*exec.ExitError](err)
+	if !ok || exit.ExitCode() != 2 {
+		return false
+	}
+	// Some versions strip the option value from this diagnostic.
+	switch strings.TrimSpace(string(exit.Stderr)) {
+	case "unknown option: --accept-nth", "unknown option: --accept-nth=..":
+		return true
+	}
+	return false
+}
+
+// Keep at most one selection row on stdout and a fixed diagnostic prefix
+// on stderr. Only stdout overflow invalidates the selection.
+type selectorOutput struct {
+	data     []byte
+	limit    int
+	exceeded bool
+	cancel   context.CancelFunc
+}
+
+func (w *selectorOutput) Write(p []byte) (int, error) {
+	n := min(len(p), w.limit-len(w.data))
+	w.data = append(w.data, p[:n]...)
+	if n < len(p) && !w.exceeded {
+		w.exceeded = true
+		if w.cancel != nil {
+			w.cancel()
+		}
+	}
+	return len(p), nil
+}
+
+func runFZF(command *exec.Cmd, cancel context.CancelFunc, choices []byte, limit int) ([]byte, error) {
+	stdout := selectorOutput{limit: limit, cancel: cancel}
+	stderr := selectorOutput{limit: 64 << 10}
+	// User fzf hooks can leave descendants holding the captured output pipes.
+	command.WaitDelay = time.Second
+	command.Stdin = bytes.NewReader(choices)
+	command.Stdout = &stdout
+	command.Stderr = &stderr
+	err := command.Run()
+	if stdout.exceeded {
+		return nil, errors.New("fzf output exceeds the longest selection row")
+	}
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		exit.Stderr = stderr.data
+		if stderr.exceeded {
+			exit.Stderr = append(exit.Stderr, []byte(" [truncated]")...)
+		}
+	}
+	return stdout.data, err
 }
 
 func selectTeleportInTerminal(

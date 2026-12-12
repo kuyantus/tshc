@@ -186,3 +186,13 @@ func TestNewSecurityCommandUsesFixedArguments(t *testing.T) {
 		t.Fatal("newSecurityCommand() accepted an unsupported operation")
 	}
 }
+
+func TestKeychainDoesNotEchoUnexpectedArguments(t *testing.T) {
+	for _, args := range [][]string{{"set", "fixture-marker"}, {"set", "--fixture-marker"}, {"set", "--", "fixture-marker"}, {"fixture-marker"}} {
+		var out bytes.Buffer
+		code := runCLI(t.Context(), append([]string{"keychain"}, args...), nil, &out, &out)
+		if code == 0 || strings.Contains(out.String(), "fixture-marker") {
+			t.Errorf("status=%d, echoed input=%v", code, strings.Contains(out.String(), "fixture-marker"))
+		}
+	}
+}
