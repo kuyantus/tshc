@@ -89,23 +89,22 @@ func (m keychainManager) run(ctx context.Context, args []string) error {
 		return nil
 	default:
 		m.printUsage()
-		return fmt.Errorf("unknown keychain command %q", args[0])
+		return errors.New("unknown keychain command")
 	}
 }
 
 func parseNoArgs(command string, args []string, output io.Writer) error {
-	flags := flag.NewFlagSet(command, flag.ContinueOnError)
-	flags.SetOutput(output)
-	flags.Usage = func() {
-		_, _ = fmt.Fprintln(output, "Usage: tshc "+command)
+	// Never echo unexpected input. It may be a misplaced password.
+	if len(args) == 0 || (len(args) == 1 && args[0] == "--") {
+		return nil
 	}
-	if err := flags.Parse(args); err != nil {
-		return err
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "-help" || args[0] == "--h") {
+		if _, err := fmt.Fprintln(output, "Usage: tshc "+command); err != nil {
+			return fmt.Errorf("write usage: %w", err)
+		}
+		return flag.ErrHelp
 	}
-	if flags.NArg() != 0 {
-		return fmt.Errorf("%s: unexpected arguments: %v", command, flags.Args())
-	}
-	return nil
+	return fmt.Errorf("%s: unexpected arguments", command)
 }
 
 func (m keychainManager) set(ctx context.Context) error {
