@@ -268,8 +268,6 @@ func TestLoginJobRejectsInvalidPromptTOTP(t *testing.T) {
 }
 
 func TestLoginOneWithPTY(t *testing.T) {
-	t.Parallel()
-
 	directory := t.TempDir()
 	tshPath := filepath.Join(directory, "tsh")
 	script := `#!/bin/sh
@@ -322,8 +320,6 @@ printf 'Login successful\n'
 }
 
 func TestLoginOnePreservesPromptErrors(t *testing.T) {
-	t.Parallel()
-
 	for _, test := range []struct {
 		name    string
 		script  string
@@ -351,7 +347,6 @@ IFS= read -r password
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
 			tshPath := filepath.Join(t.TempDir(), "tsh")
 			if err := writeTestExecutable(tshPath, "#!/bin/sh\n"+test.script); err != nil {
 				t.Fatal(err)
@@ -412,8 +407,6 @@ func TestWriteSecretAcceptsPrintableUnicode(t *testing.T) {
 }
 
 func TestLoginJobsHidesRepeatedTeleportStatuses(t *testing.T) {
-	t.Parallel()
-
 	directory := t.TempDir()
 	tshPath := filepath.Join(directory, "tsh")
 	script := `#!/bin/sh
@@ -460,8 +453,6 @@ printf '  Cluster: second\n\n'
 }
 
 func TestLoginJobsKeepsTeleportStatusForSingleSelection(t *testing.T) {
-	t.Parallel()
-
 	directory := t.TempDir()
 	tshPath := filepath.Join(directory, "tsh")
 	script := `#!/bin/sh
@@ -523,8 +514,6 @@ func TestTeleportStatusFilterPreservesUnknownOutput(t *testing.T) {
 }
 
 func TestLoginOneTimeoutKillsPTYProcessGroup(t *testing.T) {
-	t.Parallel()
-
 	directory := t.TempDir()
 	tshPath := filepath.Join(directory, "tsh")
 	script := `#!/bin/sh
@@ -552,6 +541,9 @@ wait
 	}
 }
 
+// Keep tests that create and immediately execute a fixture sequential.
+// A concurrent fork can briefly inherit its writable descriptor before exec,
+// causing Linux to reject the fixture with ETXTBSY.
 func writeTestExecutable(path, content string) error {
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		return err
