@@ -242,7 +242,6 @@ func TestSelectTeleportWithFZFIncludesError(t *testing.T) {
 }
 
 func TestSelectTeleportWithFZFSupportsLegacyOptions(t *testing.T) {
-	t.Parallel()
 	for _, option := range []string{"--accept-nth", "--accept-nth=.."} {
 		t.Run(option, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "fzf")
@@ -282,7 +281,6 @@ printf '%s\n' "$first"
 }
 
 func TestSelectTeleportWithFZFDoesNotRetryOtherFailures(t *testing.T) {
-	t.Parallel()
 	for _, test := range []struct {
 		name, message string
 		status        int
@@ -292,7 +290,6 @@ func TestSelectTeleportWithFZFDoesNotRetryOtherFailures(t *testing.T) {
 		{"runtime failure", "terminal is unavailable", 2},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
 			path := filepath.Join(t.TempDir(), "fzf")
 			script := fmt.Sprintf("#!/bin/sh\nprintf 'run\\n' >> \"$0.calls\"\nprintf '%%s\\n' '%s' >&2\nexit %d\n", test.message, test.status)
 			if err := writeTestExecutable(path, script); err != nil {
@@ -314,8 +311,6 @@ func TestSelectTeleportWithFZFDoesNotRetryOtherFailures(t *testing.T) {
 }
 
 func TestSelectTeleportWithFZFBoundsInheritedPipes(t *testing.T) {
-	t.Parallel()
-
 	for _, test := range []struct {
 		name      string
 		cancel    bool
@@ -326,8 +321,6 @@ func TestSelectTeleportWithFZFBoundsInheritedPipes(t *testing.T) {
 		{name: "exited selector", scriptEnd: "printf '1\\tfixture\\n'\n", wantError: exec.ErrWaitDelay},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
 			path := filepath.Join(t.TempDir(), "fzf")
 			script := "#!/bin/sh\nsleep 30 &\nprintf '%s\\n' \"$!\" > \"$0.pid.tmp\"\nmv \"$0.pid.tmp\" \"$0.pid\"\n" + test.scriptEnd
 			if err := writeTestExecutable(path, script); err != nil {
