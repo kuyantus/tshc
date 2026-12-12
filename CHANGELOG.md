@@ -35,10 +35,10 @@
 - Update `gokeepasslib` to 3.7.1, including fixes for panics on truncated databases, `x/crypto` to 0.58.0, and `x/sys` to 0.49.0.
 - Require Go 1.27.3 or newer for source builds. Refresh gosec, govulncheck, and golangci-lint versions in CI.
 
-Earlier release notes are available in [GitHub Releases].
+Download the latest builds from [GitHub Releases].
 
 [0.3.0]: https://github.com/kuyantus/tshc/compare/0303923963e890023490779fdc42539b441ade39...v0.3.0
-[0.2.0]: https://github.com/kuyantus/tshc/compare/v0.1.6...v0.2.0
-[0.1.6]: https://github.com/kuyantus/tshc/compare/v0.1.5...v0.1.6
-[0.1.5]: https://github.com/kuyantus/tshc/compare/v0.1.4...v0.1.5
+[0.2.0]: https://github.com/kuyantus/tshc/compare/85313c31488b81439701ff0c93cebdd458398a24...0303923963e890023490779fdc42539b441ade39
+[0.1.6]: https://github.com/kuyantus/tshc/compare/58ba3ed15c73086c1d9c00e7a5338e67aa031475...85313c31488b81439701ff0c93cebdd458398a24
+[0.1.5]: https://github.com/kuyantus/tshc/compare/92edd2dff0e4abc10bbe26ebfed1b6b670d597b7...58ba3ed15c73086c1d9c00e7a5338e67aa031475
 [GitHub Releases]: https://github.com/kuyantus/tshc/releases

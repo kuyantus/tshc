@@ -1,5 +1,6 @@
 /tshc
 /dist/
+/docs/audits/
 /coverage.out
 
 /.agents/
