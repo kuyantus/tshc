@@ -80,7 +80,9 @@ Set `totp_source` on each cluster:
 
 `keepass_password.source` controls the master-password prompt. The example uses `prompt`; the default is `keychain`, which tries macOS Keychain first and prompts on Linux. See [Using Keychain](#using-keychain) to enable it on macOS.
 
-`login_timeout` defaults to `5m` for each `tsh login`, including time spent entering a TOTP code. It starts after KeePass has been opened and the credentials prepared. With `[ALL]`, each cluster gets its own timeout.
+`login_timeout` defaults to `5m` for each `tsh login`, including time spent entering a TOTP code. It starts after KeePass has been opened and the credentials prepared. With `[ALL]`, each cluster gets its own timeout. A timed-out login discards any unfinished code before moving to the next cluster. If `tsh` exits during a manual prompt, `tshc` stops waiting for input. Interrupting `tshc` stops the batch.
+
+If you redirect output to a pipe, keep its reader running. A stalled login or status pipe can stop the batch. See [terminal and pipe handling](docs/security.md#terminal-and-pipe-handling).
 
 `tsh_path` and `fzf_path` default to looking in `PATH`. Set either to an absolute executable path to override it. Use `tsh_args` for extra `tsh login` arguments: for example, `tsh_args: ["--ttl=480"]` requests eight hours, subject to the cluster's limits. The bundled [configuration template](teleports.yaml) includes a `tsh_args` example.
 

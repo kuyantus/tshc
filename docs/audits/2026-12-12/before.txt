@@ -1,0 +1,78 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 1555542	       153.3 ns/op	     160 B/op	       2 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   21650	     11045 ns/op	    2504 B/op	      18 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	    1274	    192673 ns/op	   21168 B/op	     108 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    3140	     73775 ns/op	   22681 B/op	     111 allocs/op
+BenchmarkReviewMissingClient-12                                            	     124	   1926550 ns/op	  531109 B/op	    5410 allocs/op
+BenchmarkReviewWideTree/100-12                                             	    6915	     34674 ns/op	   22680 B/op	     111 allocs/op
+BenchmarkReviewWideTree/1000-12                                            	     100	   2079828 ns/op	  264072 B/op	    1022 allocs/op
+BenchmarkReviewWideTree/5000-12                                            	       5	  49872525 ns/op	 1204606 B/op	    5048 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 1605034	       149.0 ns/op	     160 B/op	       2 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   21830	     10957 ns/op	    2504 B/op	      18 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	    1225	    193002 ns/op	   21168 B/op	     108 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    3258	     74034 ns/op	   22680 B/op	     111 allocs/op
+BenchmarkReviewMissingClient-12                                            	     123	   1919417 ns/op	  531116 B/op	    5410 allocs/op
+BenchmarkReviewWideTree/100-12                                             	    6669	     35174 ns/op	   22680 B/op	     111 allocs/op
+BenchmarkReviewWideTree/1000-12                                            	     100	   2091055 ns/op	  264072 B/op	    1022 allocs/op
+BenchmarkReviewWideTree/5000-12                                            	       5	  49157875 ns/op	 1204584 B/op	    5048 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 1582670	       152.2 ns/op	     160 B/op	       2 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   21474	     11131 ns/op	    2504 B/op	      18 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	    1218	    193430 ns/op	   21164 B/op	     108 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    3118	     75492 ns/op	   22683 B/op	     111 allocs/op
+BenchmarkReviewMissingClient-12                                            	     123	   1937215 ns/op	  531112 B/op	    5410 allocs/op
+BenchmarkReviewWideTree/100-12                                             	    7130	     35040 ns/op	   22680 B/op	     111 allocs/op
+BenchmarkReviewWideTree/1000-12                                            	     100	   2117152 ns/op	  264072 B/op	    1022 allocs/op
+BenchmarkReviewWideTree/5000-12                                            	       5	  49214267 ns/op	 1204584 B/op	    5048 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 1543466	       154.7 ns/op	     160 B/op	       2 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   22020	     10997 ns/op	    2504 B/op	      18 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	    1220	    191928 ns/op	   21164 B/op	     108 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    3206	     74789 ns/op	   22683 B/op	     111 allocs/op
+BenchmarkReviewMissingClient-12                                            	     121	   1970913 ns/op	  531056 B/op	    5409 allocs/op
+BenchmarkReviewWideTree/100-12                                             	    6974	     34818 ns/op	   22680 B/op	     111 allocs/op
+BenchmarkReviewWideTree/1000-12                                            	     100	   2124975 ns/op	  264072 B/op	    1022 allocs/op
+BenchmarkReviewWideTree/5000-12                                            	       4	  50554042 ns/op	 1204584 B/op	    5048 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 1523558	       155.2 ns/op	     160 B/op	       2 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   21981	     10913 ns/op	    2504 B/op	      18 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	    1234	    192720 ns/op	   21168 B/op	     108 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    3310	     74317 ns/op	   22681 B/op	     111 allocs/op
+BenchmarkReviewMissingClient-12                                            	     122	   1940248 ns/op	  529494 B/op	    5410 allocs/op
+BenchmarkReviewWideTree/100-12                                             	    6937	     35241 ns/op	   22680 B/op	     111 allocs/op
+BenchmarkReviewWideTree/1000-12                                            	     100	   2085904 ns/op	  264072 B/op	    1022 allocs/op
+BenchmarkReviewWideTree/5000-12                                            	       5	  49453417 ns/op	 1204584 B/op	    5048 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/kuyantus/tshc
+cpu: Apple M2 Max
+BenchmarkPrepareLoginJobs/entries=10/selected=1-12         	 1593667	       150.3 ns/op	     160 B/op	       2 allocs/op
+BenchmarkPrepareLoginJobs/entries=1000/selected=10-12      	   22198	     10812 ns/op	    2504 B/op	      18 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100-12    	    1246	    191781 ns/op	   21168 B/op	     108 allocs/op
+BenchmarkPrepareLoginJobs/entries=10000/selected=100/groups=100-12         	    3248	     74637 ns/op	   22681 B/op	     111 allocs/op
+BenchmarkReviewMissingClient-12                                            	     124	   1921406 ns/op	  531101 B/op	    5410 allocs/op
+BenchmarkReviewWideTree/100-12                                             	    7040	     35647 ns/op	   22680 B/op	     111 allocs/op
+BenchmarkReviewWideTree/1000-12                                            	     100	   2132266 ns/op	  264074 B/op	    1022 allocs/op
+BenchmarkReviewWideTree/5000-12                                            	       5	  49542475 ns/op	 1204584 B/op	    5048 allocs/op
+PASS
