@@ -72,3 +72,34 @@ func TestTerminalSecretInputHonorsCancellation(t *testing.T) {
 		t.Fatalf("ReadSecret() returned after %v", elapsed)
 	}
 }
+
+func TestTerminalSecretInputDiscardsInterruptedLine(t *testing.T) {
+	master, slave, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := errors.Join(slave.Close(), master.Close()); err != nil {
+			t.Error(err)
+		}
+	})
+	in := terminalSecretInput{file: slave}
+	if _, err = master.Write([]byte("123456")); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 80*time.Millisecond)
+	defer cancel()
+	if _, err = in.ReadSecret(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("first read: %v", err)
+	}
+	if _, err = master.Write([]byte("\n")); err != nil {
+		t.Fatal(err)
+	}
+	ctx2, cancel2 := context.WithTimeout(t.Context(), time.Second)
+	defer cancel2()
+	got, err := in.ReadSecret(ctx2)
+	defer clear(got)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("next prompt received %d bytes from previous prompt, err=%v", len(got), err)
+	}
+}

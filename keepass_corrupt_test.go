@@ -30,7 +30,7 @@ func TestOpenKeePassRejectsTruncatedDatabase(t *testing.T) {
 			if err := os.WriteFile(path, encoded.Bytes()[:size], 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := openKeePass(path, []byte("fixture-master")); err == nil {
+			if _, err := openKeePass(t.Context(), path, []byte("fixture-master")); err == nil {
 				t.Fatal("accepted a truncated KeePass database")
 			}
 		})

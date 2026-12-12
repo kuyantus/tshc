@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/tobischo/gokeepasslib/v3"
@@ -47,7 +49,7 @@ func BenchmarkPrepareLoginJobs(b *testing.B) {
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				jobs, err := prepareLoginJobs(database, teleports)
+				jobs, err := prepareLoginJobs(b.Context(), database, teleports)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -71,4 +73,42 @@ func benchmarkDatabase(count int) *gokeepasslib.Database {
 	}
 	database.Content.Root.Groups = []gokeepasslib.Group{{Name: "Root", Entries: entries}}
 	return database
+}
+
+func BenchmarkResolveMissingClient(b *testing.B) {
+	items := make([]teleport, 100)
+	path := filepath.Join(b.TempDir(), "absent")
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := resolveLoginClients(b.Context(), items, path, nil); err == nil {
+			b.Fatal("expected error")
+		}
+	}
+}
+
+func BenchmarkPrepareWideTree(b *testing.B) {
+	for _, n := range []int{100, 1000, 5000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			db := benchmarkDatabase(n)
+			root := &db.Content.Root.Groups[0]
+			root.Groups = make([]gokeepasslib.Group, n)
+			items := make([]teleport, n)
+			for i := range items {
+				name := fmt.Sprintf("group-%d", i)
+				root.Groups[i] = gokeepasslib.Group{Name: name, Entries: root.Entries[i : i+1]}
+				items[i] = teleport{KeePassEntry: fmt.Sprintf("%s/entry-%d", name, i), TOTPSource: totpSourcePrompt}
+			}
+			root.Entries = nil
+			b.ReportAllocs()
+			for b.Loop() {
+				jobs, err := prepareLoginJobs(b.Context(), db, items)
+				if err != nil {
+					b.Fatal(err)
+				}
+				for i := range jobs {
+					jobs[i].clear()
+				}
+			}
+		})
+	}
 }

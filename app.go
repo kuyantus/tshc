@@ -50,6 +50,9 @@ type application struct {
 }
 
 func (a application) run(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("get home directory: %w", err)
@@ -82,7 +85,7 @@ func (a application) run(ctx context.Context) error {
 	if !selected.all {
 		selectedTeleports = cfg.Teleports[selected.index : selected.index+1]
 	}
-	selectedTeleports, pathErr := resolveLoginClients(selectedTeleports, cfg.TSHPath, trustedGroupIDs)
+	selectedTeleports, pathErr := resolveLoginClients(ctx, selectedTeleports, cfg.TSHPath, trustedGroupIDs)
 	if len(selectedTeleports) == 0 {
 		return pathErr
 	}
@@ -91,54 +94,68 @@ func (a application) run(ctx context.Context) error {
 
 // Validate the selected executables before opening KeePass. Never substitute
 // the default client for an invalid explicit override.
-func resolveLoginClients(teleports []teleport, defaultPath string, trustedGroupIDs []uint32) ([]teleport, error) {
-	paths := make(map[string]string)
+func resolveLoginClients(ctx context.Context, teleports []teleport, defaultPath string, trustedGroupIDs []uint32) ([]teleport, error) {
+	type result struct {
+		path string
+		err  error
+	}
+	paths := make(map[string]result)
 	selected := make([]teleport, 0, len(teleports))
 	var errs []error
 	for _, tp := range teleports {
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, err)
+			return nil, errors.Join(errs...)
+		}
 		configured := tp.TSHPath
 		if configured == "" {
 			configured = defaultPath
 		}
-		path, ok := paths[configured]
+		client, ok := paths[configured]
 		if !ok {
-			var err error
-			path, err = resolveExecutable("tsh", configured, trustedGroupIDs...)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("select tsh for %s (%s): %w", tp.Name, tp.Proxy, err))
-				continue
-			}
-			paths[configured] = path
+			client.path, client.err = resolveExecutable("tsh", configured, trustedGroupIDs...)
+			paths[configured] = client
 		}
-		tp.TSHPath = path
+		if client.err != nil {
+			errs = append(errs, fmt.Errorf("select tsh for %s (%s): %w", tp.Name, tp.Proxy, client.err))
+			continue
+		}
+		tp.TSHPath = client.path
 		selected = append(selected, tp)
 	}
 	return selected, errors.Join(errs...)
 }
 
 func (a application) login(ctx context.Context, cfg config, selectedTeleports []teleport, all bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	secrets := terminalSecretInput{file: a.input}
 	password, err := a.readKeePassPassword(ctx, cfg.KeePassPassword.Source, secrets, a.errorOutput)
 	if err != nil {
 		return err
 	}
 	defer clear(password)
-	database, err := openKeePass(cfg.KeePassDB, password)
+	database, err := openKeePass(ctx, cfg.KeePassDB, password)
 	clear(password)
 	if err != nil {
 		return err
 	}
 
-	jobs, prepareErr := prepareLoginJobs(database, selectedTeleports)
+	jobs, prepareErr := prepareLoginJobs(ctx, database, selectedTeleports)
 	lockErr := database.LockProtectedEntries()
 	if lockErr != nil {
+		lockErr = fmt.Errorf("lock protected KeePass entries: %w", lockErr)
+	}
+	canceled := ctx.Err()
+	if canceled != nil && !errors.Is(prepareErr, canceled) {
+		prepareErr = errors.Join(prepareErr, canceled)
+	}
+	if lockErr != nil || canceled != nil || (prepareErr != nil && !all) {
 		for i := range jobs {
 			jobs[i].clear()
 		}
-		return errors.Join(prepareErr, fmt.Errorf("lock protected KeePass entries: %w", lockErr))
-	}
-	if prepareErr != nil && !all {
-		return prepareErr
+		return errors.Join(prepareErr, lockErr)
 	}
 
 	runner := loginRunner{
@@ -153,11 +170,18 @@ func (a application) login(ctx context.Context, cfg config, selectedTeleports []
 
 // prepareLoginJobs copies credentials so the database can be relocked before login.
 // Successful jobs may accompany an error; callers must clear every returned job.
-func prepareLoginJobs(database *gokeepasslib.Database, teleports []teleport) ([]loginJob, error) {
+func prepareLoginJobs(ctx context.Context, database *gokeepasslib.Database, teleports []teleport) ([]loginJob, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	jobs := make([]loginJob, 0, len(teleports))
 	resolver := newEntryResolver(database, teleports)
 	var errs []error
 	for _, tp := range teleports {
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, err)
+			break
+		}
 		job, err := resolver.prepareLoginJob(tp)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("prepare %s (%s): %w", tp.Name, tp.Proxy, err))
@@ -228,42 +252,58 @@ func (r loginRunner) loginJobs(ctx context.Context, jobs []loginJob, loginAll bo
 		}
 	}()
 
+	login := r.login
+	if login == nil {
+		login = r.loginOne
+	}
 	var errs []error
 	for i := range jobs {
-		job := &jobs[i]
-		login := r.login
-		if login == nil {
-			login = r.loginOne
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, err)
+			break
 		}
+		job := &jobs[i]
 		err := login(ctx, job)
 		job.clear()
 		if err != nil {
 			err = fmt.Errorf("login to %s (%s): %w", job.name, job.proxy, err)
 			errs = append(errs, err)
-			if loginAll {
-				if _, writeErr := fmt.Fprintf(r.statusOutput, "==> %s (%s): failed\n", job.name, job.proxy); writeErr != nil {
-					errs = append(errs, fmt.Errorf("write login status: %w", writeErr))
-					break
-				}
-			}
-			if ctx.Err() != nil {
+			if errors.Is(err, errOutputStalled) || errors.Is(err, errTerminalCleanup) {
 				break
 			}
-			continue
 		}
-		if loginAll {
-			if _, err := fmt.Fprintf(r.statusOutput, "==> %s (%s): ok\n", job.name, job.proxy); err != nil {
-				errs = append(errs, fmt.Errorf("write login status: %w", err))
-				break
-			}
-		} else {
-			if _, err := fmt.Fprintln(r.statusOutput, "Switched context to", job.proxy); err != nil {
-				errs = append(errs, fmt.Errorf("write login status: %w", err))
-				break
-			}
+		if writeErr := r.reportStatus(ctx, job, err); writeErr != nil {
+			errs = append(errs, fmt.Errorf("write login status: %w", writeErr))
+			break
+		}
+		if ctx.Err() != nil && err != nil {
+			break
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// An unread status pipe must not keep the remaining jobs' credentials alive.
+func (r loginRunner) reportStatus(ctx context.Context, job *loginJob, loginErr error) error {
+	if !r.compactStatus && loginErr != nil {
+		return nil
+	}
+	if r.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, r.timeout)
+		defer cancel()
+	}
+	out := loginOutput(ctx, r.statusOutput)
+	if !r.compactStatus {
+		_, err := fmt.Fprintln(out, "Switched context to", job.proxy)
+		return err
+	}
+	status := "ok"
+	if loginErr != nil {
+		status = "failed"
+	}
+	_, err := fmt.Fprintf(out, "==> %s (%s): %s\n", job.name, job.proxy, status)
+	return err
 }
 
 func resolveExecutable(name, configuredPath string, trustedGroupIDs ...uint32) (string, error) {
@@ -274,15 +314,14 @@ func resolveExecutable(name, configuredPath string, trustedGroupIDs ...uint32) (
 		if err != nil {
 			return "", fmt.Errorf("find %s in PATH: %w", name, err)
 		}
-	} else if !filepath.IsAbs(path) {
+	}
+	if !filepath.IsAbs(path) {
 		return "", fmt.Errorf("configured %s path must be absolute", name)
 	}
-	path, err := filepath.Abs(path)
+	// Resolve links before any lexical cleanup of ".." components.
+	path, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return "", fmt.Errorf("resolve %s path: %w", name, err)
-	}
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
+		return "", fmt.Errorf("inspect %s executable path: %w", name, err)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
@@ -299,6 +338,9 @@ func resolveExecutable(name, configuredPath string, trustedGroupIDs ...uint32) (
 	}
 	if err := validateExecutableParents(name, path, trustedGroupIDs); err != nil {
 		return "", err
+	}
+	if _, err := exec.LookPath(path); err != nil {
+		return "", fmt.Errorf("check %s execution access: %w", name, err)
 	}
 	return path, nil
 }

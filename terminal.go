@@ -10,6 +10,8 @@ import (
 
 const maxSecretLength = 4096
 
+var errTerminalCleanup = errors.New("could not restore terminal input safely")
+
 type secretInput interface {
 	ReadSecret(context.Context) ([]byte, error)
 }
@@ -27,7 +29,15 @@ func (i terminalSecretInput) ReadSecret(ctx context.Context) (_ []byte, returnEr
 		return nil, fmt.Errorf("disable terminal echo: %w", err)
 	}
 	defer func() {
-		returnErr = errors.Join(returnErr, restore())
+		// In canonical mode an unfinished line remains queued in the kernel.
+		// Never reuse it at the next cluster's prompt after an aborted read.
+		var flushErr error
+		if returnErr != nil {
+			flushErr = discardTerminalInput(int(i.file.Fd()))
+		}
+		if err := errors.Join(flushErr, restore()); err != nil {
+			returnErr = errors.Join(returnErr, errTerminalCleanup, err)
+		}
 	}()
 
 	// Growing this slice would leave copies of password prefixes in old arrays.

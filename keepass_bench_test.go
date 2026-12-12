@@ -18,7 +18,7 @@ func BenchmarkOpenKeePass(b *testing.B) {
 			b.ReportAllocs()
 			var retainedXML int
 			for b.Loop() {
-				database, err := openKeePass(path, password)
+				database, err := openKeePass(b.Context(), path, password)
 				if err != nil {
 					b.Fatal(err)
 				}
